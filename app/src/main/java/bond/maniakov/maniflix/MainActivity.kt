@@ -1,8 +1,6 @@
 package bond.maniakov.maniflix
 
-import android.app.ActivityManager
 import android.app.PictureInPictureParams
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -24,9 +22,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -55,6 +57,7 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +66,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,10 +79,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import bond.maniakov.maniflix.BuildConfig
 import bond.maniakov.maniflix.data.AppPreferences
 import bond.maniakov.maniflix.data.AppState
-import bond.maniakov.maniflix.data.ManiFlixApi
 import bond.maniakov.maniflix.data.UpdateManager
 import bond.maniakov.maniflix.model.MovieItem
 import bond.maniakov.maniflix.player.ManiFlixPlayerScreen
@@ -97,11 +99,6 @@ import bond.maniakov.maniflix.ui.UpdatePromptDialog
 import bond.maniakov.maniflix.ui.appleGlassSurfaceModifier
 import bond.maniakov.maniflix.ui.theme.ManiFlixColors
 import bond.maniakov.maniflix.ui.theme.ManiFlixTheme
-import coil.Coil
-import coil.ImageLoader
-import coil.disk.DiskCache
-import coil.memory.MemoryCache
-import java.io.File
 
 class MainActivity : ComponentActivity() {
 
@@ -114,7 +111,6 @@ class MainActivity : ComponentActivity() {
 
         AppPreferences.init(applicationContext)
         AppState.init(applicationContext)
-        configureCoilImageLoader(applicationContext)
         AppState.onLaunchInternalPlayer = { ctx, movie, servers, serverIdx, episodeIdx, resumeSec ->
             PlayerSessionHolder.open(ctx, movie, servers, serverIdx, episodeIdx, resumeSec)
         }
@@ -170,31 +166,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun configureCoilImageLoader(appContext: Context) {
-        val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        val isLowRamOrTv = am?.isLowRamDevice == true || BuildConfig.IS_TV_BUILD
-        val loader = ImageLoader.Builder(appContext)
-            .okHttpClient { ManiFlixApi.sharedImageOkHttpClient }
-            .memoryCache {
-                MemoryCache.Builder(appContext)
-                    .maxSizePercent(0.22)
-                    .build()
-            }
-            .diskCache {
-                DiskCache.Builder()
-                    .directory(File(appContext.cacheDir, "coil_image_cache"))
-                    .maxSizeBytes(64L * 1024L * 1024L)
-                    .build()
-            }
-            .allowHardware(true)
-            .allowRgb565(isLowRamOrTv)
-            .crossfade(true)
-            .build()
-        Coil.setImageLoader(loader)
-    }
-
     fun enterPiPMode() {
-        val supportsPiP = !BuildConfig.IS_TV_BUILD &&
+        val supportsPiP = !usesTvLayout(this) &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
         if (supportsPiP) {
@@ -208,7 +181,7 @@ class MainActivity : ComponentActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         if (
-            !BuildConfig.IS_TV_BUILD &&
+            !usesTvLayout(this) &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) &&
             AppState.isPlayerPresented &&
@@ -231,7 +204,7 @@ class MainActivity : ComponentActivity() {
         AppState.isPlayerPresented = false
         PlayerSessionHolder.activeEngine?.shutdown()
         PlayerSessionHolder.stopCompletely()
-        OrientationHelper.forcePortrait(this)
+        OrientationHelper.restoreBrowsingOrientation(this)
         AppState.requestImmediateWidgetRefresh()
     }
 }
@@ -250,6 +223,8 @@ private data class DetailNavEntry(
     val slug: String,
     val seedMovie: MovieItem?
 )
+
+internal val LocalContentWidthDp = compositionLocalOf<Int?> { null }
 
 @Composable
 private fun RootScaffold(
@@ -294,14 +269,14 @@ private fun RootScaffold(
     val accent = ManiFlixColors.accent()
     val textPrimary = ManiFlixColors.textPrimary()
     val textSecondary = ManiFlixColors.textSecondary()
-    val isTvMode = BuildConfig.IS_TV_BUILD
-    val isWideScreen = LocalConfiguration.current.screenWidthDp >= 600
+    val isTvMode = usesTvLayout(rootContext, LocalConfiguration.current)
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(bg)
     ) {
+        val isWideScreen = maxWidth >= 600.dp && maxHeight >= 360.dp
         if (isTvMode) {
             val currentDetail = detailStack.lastOrNull()
             TvShellScreen(
@@ -320,7 +295,7 @@ private fun RootScaffold(
                 }
             )
         } else {
-            Row(modifier = Modifier.fillMaxSize()) {
+            Row(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.captionBar)) {
             if (isWideScreen && !isPlayerOverlayVisible && !isPiP) {
                 NavigationRail(
                     containerColor = surface.copy(alpha = 0.96f),
@@ -438,6 +413,8 @@ private fun RootScaffold(
                     }
                 }
             ) { innerPadding ->
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                CompositionLocalProvider(LocalContentWidthDp provides maxWidth.value.toInt()) {
                 val bottomPadding = innerPadding.calculateBottomPadding() + 12.dp
                 val currentDetail = detailStack.lastOrNull()
                 if (currentDetail != null) {
@@ -482,6 +459,8 @@ private fun RootScaffold(
                         )
                     }
                 }
+                }
+                }
             }
         }
         }
@@ -491,6 +470,7 @@ private fun RootScaffold(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black)
+                    .windowInsetsPadding(WindowInsets.captionBar)
             ) {
                 ManiFlixPlayerScreen(
                     engine = activeEngine,

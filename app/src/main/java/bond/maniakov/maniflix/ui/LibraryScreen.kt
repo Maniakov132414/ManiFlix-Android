@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import bond.maniakov.maniflix.LocalContentWidthDp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -306,7 +307,7 @@ fun LibraryScreen(
                             )
                         }
                     } else {
-                        val gridColumns = adaptiveGridColumns(LocalConfiguration.current.screenWidthDp)
+                        val gridColumns = adaptiveGridColumns((LocalContentWidthDp.current ?: LocalConfiguration.current.screenWidthDp))
                         val favItems = remember(AppState.favorites) {
                             AppState.favorites.map { it.toMovieItem() }
                         }

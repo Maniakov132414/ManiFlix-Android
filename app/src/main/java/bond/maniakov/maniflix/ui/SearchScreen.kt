@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import bond.maniakov.maniflix.LocalContentWidthDp
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -110,7 +111,7 @@ fun SearchScreen(
     }
 
     val visibleResults = results.filter { !AppState.isBlocked(it.slug) }
-    val gridColumns = adaptiveGridColumns(LocalConfiguration.current.screenWidthDp)
+    val gridColumns = adaptiveGridColumns((LocalContentWidthDp.current ?: LocalConfiguration.current.screenWidthDp))
     val resultRows = remember(visibleResults, gridColumns) {
         visibleResults.chunked(gridColumns)
     }

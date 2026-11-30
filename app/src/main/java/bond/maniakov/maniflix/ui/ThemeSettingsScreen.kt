@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import bond.maniakov.maniflix.LocalContentWidthDp
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -453,7 +454,7 @@ private fun TaurusLiveThemePreviewCard(
     borderColor: Color,
     isLight: Boolean
 ) {
-    val isWideScreen = LocalConfiguration.current.screenWidthDp >= 600
+    val isWideScreen = (LocalContentWidthDp.current ?: LocalConfiguration.current.screenWidthDp) >= 600
     val previewShape = RoundedCornerShape(18.dp)
 
     Column(

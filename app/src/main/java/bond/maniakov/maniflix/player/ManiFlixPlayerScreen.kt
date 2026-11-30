@@ -138,7 +138,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import bond.maniakov.maniflix.BuildConfig
+import bond.maniakov.maniflix.usesTvLayout
 import bond.maniakov.maniflix.data.AppPreferences
 import bond.maniakov.maniflix.data.ExternalPlayerOption
 import bond.maniakov.maniflix.data.SoundProfileMode
@@ -180,11 +180,12 @@ fun ManiFlixPlayerScreen(
     var interactionNonce by remember { mutableStateOf(0) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
 
-    val isTvMode = BuildConfig.IS_TV_BUILD
+    val isTvMode = usesTvLayout(context, configuration)
+    val canRotateWindow = !isTvMode && activity != null && !OrientationHelper.followsWindow(activity)
     val rootFocusRequester = remember { FocusRequester() }
     val playPauseFocusRequester = remember { FocusRequester() }
 
-    val supportsPiP = remember(context) {
+    val supportsPiP = remember(context, isTvMode) {
         !isTvMode &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
@@ -197,7 +198,7 @@ fun ManiFlixPlayerScreen(
     }
 
     fun handleClose() {
-        OrientationHelper.forcePortrait(activity)
+        OrientationHelper.restoreBrowsingOrientation(activity)
         onClose()
     }
 
@@ -242,7 +243,7 @@ fun ManiFlixPlayerScreen(
                     screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
                 }
             }
-            OrientationHelper.forcePortrait(activity)
+            OrientationHelper.restoreBrowsingOrientation(activity)
         }
     }
 
@@ -944,7 +945,7 @@ fun ManiFlixPlayerScreen(
                                     contentDescription = "Hình trong hình",
                                     size = 36.dp
                                 ) {
-                                    OrientationHelper.forcePortrait(activity)
+                                    OrientationHelper.restoreBrowsingOrientation(activity)
                                     onEnterPiP()
                                 }
                             }
@@ -1232,7 +1233,7 @@ fun ManiFlixPlayerScreen(
                                     )
                                 }
 
-                                GlassPill(
+                                if (canRotateWindow) GlassPill(
                                     clickable = true,
                                     horizontalPadding = 9.dp,
                                     onClick = {

@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import bond.maniakov.maniflix.LocalContentWidthDp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -654,7 +655,7 @@ private fun SettingsDrillDownRow(
 internal fun SettingsMaxWidthContainer(
     content: @Composable () -> Unit
 ) {
-    val isWide = LocalConfiguration.current.screenWidthDp >= 700
+    val isWide = (LocalContentWidthDp.current ?: LocalConfiguration.current.screenWidthDp) >= 700
     if (isWide) {
         Box(
             modifier = Modifier.fillMaxWidth(),

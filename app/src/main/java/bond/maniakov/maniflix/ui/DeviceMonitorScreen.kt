@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
+import bond.maniakov.maniflix.LocalContentWidthDp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
@@ -153,7 +154,7 @@ fun DeviceMonitorScreen(
     val textPrimary = ManiFlixColors.textPrimary()
     val textSecondary = ManiFlixColors.textSecondary()
     val borderColor = ManiFlixColors.cardBorder()
-    val isWideScreen = LocalConfiguration.current.screenWidthDp >= 700
+    val isWideScreen = (LocalContentWidthDp.current ?: LocalConfiguration.current.screenWidthDp) >= 700
 
     var liveProbeEnabled by remember { mutableStateOf(false) }
     var isManualTesting by remember { mutableStateOf(false) }

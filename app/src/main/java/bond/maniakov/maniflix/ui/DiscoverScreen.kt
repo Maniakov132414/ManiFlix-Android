@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import bond.maniakov.maniflix.LocalContentWidthDp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -239,7 +240,7 @@ fun DiscoverScreen(
         it.displayPosterUrl.ifBlank { it.displayThumbUrl }
     } ?: featuredHero.firstOrNull()?.displayPosterUrl
 
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val screenWidthDp = (LocalContentWidthDp.current ?: LocalConfiguration.current.screenWidthDp)
     val isWideScreen = screenWidthDp >= 600
     val heroHeight = if (isWideScreen) 344.dp else 296.dp
     val railCardWidth = if (isWideScreen) 138.dp else 120.dp
