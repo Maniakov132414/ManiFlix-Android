@@ -114,8 +114,8 @@ jobs:
             echo "=== apksigner verify: $apk_file ==="
             REPORT=$("$APKSIGNER" verify --verbose --print-certs "$apk_file")
             echo "$REPORT"
-            # The existing v2.0.3 packages both use this signing certificate.
-            printf '%s\n' "$REPORT" | grep -Fxq 'Signer #1 certificate SHA-256 digest: 0e4974e1b8ceb84a78ca3f216b5bbe4d51c34900fe3c4e10e37a649938616cdf'
+            # Pin the persistent release signer introduced in v2.0.4.
+            grep -Fxq 'Signer #1 certificate SHA-256 digest: 0d823c0ad2ef97597ff76848cb256735626dbed88201d3f34e7475fff8bcbbdb' <<< "$REPORT"
           done
 
           MOBILE_BADGING=$("$AAPT2" dump badging "dist/ManiFlix.apk")
@@ -179,6 +179,7 @@ jobs:
         run: |
           set -euo pipefail
           NOTES="ManiFlix Native Android & Android TV v2.0.4 (Build 204)
+          - Bản này dùng khóa ký mới. Nếu đã cài v2.0.3, hãy lưu dữ liệu cần giữ trước khi gỡ bản cũ và cài lại. Gỡ ứng dụng sẽ xóa dữ liệu cục bộ.
           - Giao diện dùng kích thước cửa sổ thực trên tablet, DeX và màn hình ngoài.
           - Dùng lại bộ tải ảnh qua các lần tạo lại Activity và giảm tải ảnh trên thiết bị ít RAM.
           - Tệp cài đặt ManiFlix.apk và ManiFlix-AndroidTV.apk."
