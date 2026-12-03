@@ -381,6 +381,15 @@ fun SettingsScreen(
         item(key = "sec_player") {
             SettingsSection(title = "Trình phát", textSecondary = textSecondary) {
                 SettingsSwitchRow(
+                    title = AppPreferences.tr("Bí mật", "Secret"),
+                    checked = AppState.secretMode,
+                    accent = accent,
+                    textPrimary = textPrimary,
+                    borderColor = ManiFlixColors.cardBorder(),
+                    onCheckedChange = AppState::setSecretModeEnabled
+                )
+
+                SettingsSwitchRow(
                     title = "Tự mở Picture in Picture",
                     checked = AppPreferences.autoPiP,
                     accent = accent,

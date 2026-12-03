@@ -113,6 +113,7 @@ private enum class TvTab(val label: String, val icon: ImageVector) {
     SEARCH("Tìm kiếm", Icons.Rounded.Search),
     LIBRARY("Tủ phim", Icons.Rounded.Bookmarks),
     NETWORK("Kiểm tra mạng", Icons.Rounded.NetworkCheck),
+    SECRET("Bí mật", Icons.Rounded.VideoLibrary),
     SETTINGS("Cài đặt", Icons.Rounded.Settings)
 }
 
@@ -246,7 +247,7 @@ fun TvShellScreen(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                TvTab.entries.forEach { tab ->
+                TvTab.entries.filter { it != TvTab.SECRET || AppState.secretMode }.forEach { tab ->
                     val selected = activeDetailSlug == null && selectedTab == tab
                     TvRailButton(
                         icon = tab.icon,
@@ -341,6 +342,7 @@ fun TvShellScreen(
                         bottomContentPadding = 16.dp,
                         onBack = { selectedTab = TvTab.DISCOVER }
                     )
+                    TvTab.SECRET -> SecretCatalogScreen(bottomContentPadding = 16.dp, onMovieClick = onMovieClick)
                     TvTab.SETTINGS -> TvSettingsPane()
                 }
             }
@@ -794,10 +796,10 @@ private fun TvDiscoverPane(
                 }
             }
 
-            if (AppState.history.isNotEmpty() && selectedCategory.apiSlug == null) {
+            if (AppState.visibleHistory.isNotEmpty() && selectedCategory.apiSlug == null) {
                 item(key = "tv_continue_rail", contentType = "continue_rail") {
                     TvContinueWatchingRail(
-                        entries = AppState.history.take(12),
+                        entries = AppState.visibleHistory.take(12),
                         onFocused = { spotlightMovie = it.toMovieItem() },
                         onMovieClick = { entry -> onMovieClick(entry.slug, entry.toMovieItem()) }
                     )
@@ -1338,7 +1340,7 @@ private fun TvMovieDetailPane(
         }
     }
 
-    val historyMatch = AppState.history.firstOrNull { it.slug == slug }
+    val historyMatch = AppState.visibleHistory.firstOrNull { it.slug == slug }
     val activeEpisodes = servers.getOrNull(selectedServerIdx)?.serverData.orEmpty()
     val posterUrl = detail?.displayPosterUrl?.ifBlank { detail?.displayThumbUrl.orEmpty() }
         ?: seedMovie?.displayPosterUrl?.ifBlank { seedMovie.displayThumbUrl }.orEmpty()
@@ -1584,7 +1586,7 @@ private fun TvLibraryPane(
 
         when (tabIdx) {
             0 -> {
-                if (AppState.history.isEmpty()) {
+                if (AppState.visibleHistory.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("Chưa có lịch sử xem.", color = textSecondary, fontSize = 15.sp)
                     }
@@ -1593,7 +1595,7 @@ private fun TvLibraryPane(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
-                        items(AppState.history, key = { it.slug }, contentType = { "tv_history" }) { entry ->
+                        items(AppState.visibleHistory, key = { it.slug }, contentType = { "tv_history" }) { entry ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1671,7 +1673,7 @@ private fun TvLibraryPane(
                             onClick = { AppState.showAuthSheet = true }
                         )
                     }
-                } else if (AppState.favorites.isEmpty()) {
+                } else if (AppState.visibleFavorites.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("Tủ phim đang trống.", color = textSecondary, fontSize = 15.sp)
                     }
@@ -1682,7 +1684,7 @@ private fun TvLibraryPane(
                         verticalArrangement = Arrangement.spacedBy(18.dp),
                         contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
-                        gridItems(AppState.favorites, key = { it.slug }, contentType = { "movie" }) { fav ->
+                        gridItems(AppState.visibleFavorites, key = { it.slug }, contentType = { "movie" }) { fav ->
                             val item = remember(fav) { fav.toMovieItem() }
                             TvMovieCard(
                                 movie = item,
@@ -1751,6 +1753,15 @@ private fun TvSettingsPane() {
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
             color = textPrimary
+        )
+
+        SettingsSwitchRow(
+            title = AppPreferences.tr("Bí mật", "Secret"),
+            checked = AppState.secretMode,
+            accent = accent,
+            textPrimary = textPrimary,
+            borderColor = ManiFlixColors.cardBorder(),
+            onCheckedChange = AppState::setSecretModeEnabled
         )
 
         // Language & Default Subtitle

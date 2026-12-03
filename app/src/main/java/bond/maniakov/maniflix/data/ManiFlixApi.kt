@@ -357,6 +357,13 @@ object ManiFlixApi {
         return parseMovieList(obj.optJSONArray("items"))
     }
 
+    suspend fun fetchSecretMovies(page: Int): Pair<List<MovieItem>, Int> {
+        val obj = requestJsonObject("/api/secret/movies?page=$page")
+        val items = requireNotNull(obj.optJSONArray("items"))
+        val totalPages = obj.optJSONObject("pagination")?.optInt("totalPages", 1) ?: 1
+        return parseMovieList(items) to totalPages.coerceAtLeast(1)
+    }
+
     private val LIST_CATEGORY_SLUGS = setOf(
         "phim-bo",
         "phim-le",

@@ -92,6 +92,7 @@ import bond.maniakov.maniflix.ui.CachedPosterImage
 import bond.maniakov.maniflix.ui.DiscoverScreen
 import bond.maniakov.maniflix.ui.LibraryScreen
 import bond.maniakov.maniflix.ui.MovieDetailScreen
+import bond.maniakov.maniflix.ui.SecretCatalogScreen
 import bond.maniakov.maniflix.ui.SearchScreen
 import bond.maniakov.maniflix.ui.SettingsScreen
 import bond.maniakov.maniflix.ui.TvShellScreen
@@ -216,6 +217,7 @@ private enum class MainTab(
     DISCOVER("Trang chủ", Icons.Rounded.VideoLibrary),
     SEARCH("Tìm kiếm", Icons.Rounded.Search),
     LIBRARY("Tủ phim", Icons.Rounded.Bookmarks),
+    SECRET("Bí mật", Icons.Rounded.VideoLibrary),
     SETTINGS("Cài đặt", Icons.Rounded.Settings)
 }
 
@@ -301,7 +303,7 @@ private fun RootScaffold(
                     containerColor = surface.copy(alpha = 0.96f),
                     modifier = Modifier.statusBarsPadding()
                 ) {
-                    MainTab.entries.forEach { tab ->
+                    MainTab.entries.filter { it != MainTab.SECRET || AppState.secretMode }.forEach { tab ->
                         val selected = selectedTab == tab
                         NavigationRailItem(
                             selected = selected,
@@ -376,7 +378,7 @@ private fun RootScaffold(
                                     containerColor = surface.copy(alpha = 0.96f),
                                     tonalElevation = 0.dp
                                 ) {
-                                    MainTab.entries.forEach { tab ->
+                                    MainTab.entries.filter { it != MainTab.SECRET || AppState.secretMode }.forEach { tab ->
                                         val selected = selectedTab == tab
                                         NavigationBarItem(
                                             selected = selected,
@@ -453,6 +455,10 @@ private fun RootScaffold(
                                 detailStack.add(DetailNavEntry(slug, seed))
                             }
                         )
+
+                        MainTab.SECRET -> SecretCatalogScreen(bottomContentPadding = bottomPadding) { slug, seed ->
+                            detailStack.add(DetailNavEntry(slug, seed))
+                        }
 
                         MainTab.SETTINGS -> SettingsScreen(
                             bottomContentPadding = bottomPadding

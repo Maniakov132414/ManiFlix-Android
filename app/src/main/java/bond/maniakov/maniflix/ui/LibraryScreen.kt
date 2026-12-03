@@ -171,7 +171,7 @@ fun LibraryScreen(
                             }
                         }
 
-                        if (AppState.history.isEmpty()) {
+                        if (AppState.visibleHistory.isEmpty()) {
                             item(key = "empty_history") {
                                 LibraryEmptyState(
                                     icon = Icons.Rounded.History,
@@ -180,7 +180,7 @@ fun LibraryScreen(
                                 )
                             }
                         } else {
-                            items(AppState.history, key = { it.slug }, contentType = { "history_item" }) { entry ->
+                            items(AppState.visibleHistory, key = { it.slug }, contentType = { "history_item" }) { entry ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -295,7 +295,7 @@ fun LibraryScreen(
                                 )
                             }
                         }
-                    } else if (AppState.favorites.isEmpty()) {
+                    } else if (AppState.visibleFavorites.isEmpty()) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center
@@ -308,8 +308,8 @@ fun LibraryScreen(
                         }
                     } else {
                         val gridColumns = adaptiveGridColumns((LocalContentWidthDp.current ?: LocalConfiguration.current.screenWidthDp))
-                        val favItems = remember(AppState.favorites) {
-                            AppState.favorites.map { it.toMovieItem() }
+                        val favItems = remember(AppState.visibleFavorites) {
+                            AppState.visibleFavorites.map { it.toMovieItem() }
                         }
                         val favRows = remember(favItems, gridColumns) {
                             favItems.chunked(gridColumns)

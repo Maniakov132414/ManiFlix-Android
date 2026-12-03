@@ -422,10 +422,10 @@ fun DiscoverScreen(
                         }
                     }
 
-                    if (AppState.history.isNotEmpty() && selectedCategory.apiSlug == null) {
+                    if (AppState.visibleHistory.isNotEmpty() && selectedCategory.apiSlug == null) {
                         item(key = "continue_watching") {
                             ContinueWatchingRail(
-                                entries = AppState.history.take(10),
+                                entries = AppState.visibleHistory.take(10),
                                 accent = accent,
                                 onMovieClick = onMovieClick
                             )

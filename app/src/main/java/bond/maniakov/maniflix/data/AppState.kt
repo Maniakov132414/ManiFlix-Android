@@ -55,6 +55,18 @@ object AppState {
     val isLoggedIn: Boolean
         get() = authToken.isNotBlank() && currentUser != null
 
+    private val secretSlug = Regex("^bm-[a-z0-9]", RegexOption.IGNORE_CASE)
+    var secretMode by mutableStateOf(false)
+        private set
+
+    fun setSecretModeEnabled(enabled: Boolean) {
+        secretMode = enabled
+        prefs?.edit()?.putBoolean("prefs.secretMode", enabled)?.apply()
+    }
+
+    val visibleHistory get() = history.filter { secretMode || !secretSlug.containsMatchIn(it.slug) }
+    val visibleFavorites get() = favorites.filter { secretMode || !secretSlug.containsMatchIn(it.slug) }
+
     var favorites by mutableStateOf<List<FavoriteEntry>>(emptyList())
     var history by mutableStateOf<List<HistoryEntry>>(emptyList())
     var blockedMovies by mutableStateOf<List<BlockedMovieRecord>>(emptyList())
@@ -73,6 +85,7 @@ object AppState {
         ManiFlixApi.init(appCtx)
         val sp = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs = sp
+        secretMode = sp.getBoolean("prefs.secretMode", false)
         UpdateManager.init(appCtx)
 
         _authToken = sp.getString(KEY_AUTH_TOKEN, "").orEmpty()
