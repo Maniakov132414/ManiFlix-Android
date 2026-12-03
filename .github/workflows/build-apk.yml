@@ -175,25 +175,25 @@ jobs:
           name: maniflix-apk
           path: dist/*.apk
 
-      - name: Publish GitHub Release v2.0.6
+      - name: Publish GitHub Release v3.0.0
         if: github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          NOTES="ManiFlix Native Android & Android TV v2.0.6 (Build 206)
+          NOTES="ManiFlix Native Android & Android TV v3.0.0 (Build 300)
           - Bản này dùng khóa ký mới. Nếu đã cài v2.0.3, hãy lưu dữ liệu cần giữ trước khi gỡ bản cũ và cài lại. Gỡ ứng dụng sẽ xóa dữ liệu cục bộ.
           - Giao diện dùng kích thước cửa sổ thực trên tablet, DeX và màn hình ngoài.
           - Dùng lại bộ tải ảnh qua các lần tạo lại Activity và giảm tải ảnh trên thiết bị ít RAM.
           - Tệp cài đặt ManiFlix.apk và ManiFlix-AndroidTV.apk."
           for attempt in 1 2 3 4 5; do
-            if gh release view v2.0.6 >/dev/null 2>&1; then
-              if gh release upload v2.0.6 dist/*.apk --clobber && \
-                 gh release edit v2.0.6 --title "ManiFlix Android v2.0.6" --notes "$NOTES" --latest; then
+            if gh release view v3.0.0 >/dev/null 2>&1; then
+              if gh release upload v3.0.0 dist/*.apk --clobber && \
+                 gh release edit v3.0.0 --title "ManiFlix Android v3.0.0" --notes "$NOTES" --latest; then
                 exit 0
               fi
             else
-              if gh release create v2.0.6 dist/*.apk --title "ManiFlix Android v2.0.6" --notes "$NOTES" --latest; then
+              if gh release create v3.0.0 dist/*.apk --title "ManiFlix Android v3.0.0" --notes "$NOTES" --latest; then
                 exit 0
               fi
             fi
