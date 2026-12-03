@@ -1736,6 +1736,7 @@ private fun TvLibraryPane(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TvSettingsPane() {
+    androidx.compose.runtime.LaunchedEffect(Unit) { AppState.secretSettingsOpens++ }
     val secretModeChange = rememberSecretModeChange()
     val scope = rememberCoroutineScope()
     val accent = ManiFlixColors.accent()
@@ -1756,7 +1757,7 @@ private fun TvSettingsPane() {
             color = textPrimary
         )
 
-        SettingsSwitchRow(
+        if (AppState.secretSettingsOpens >= 5) SettingsSwitchRow(
             title = AppPreferences.tr("Bí mật", "Secret"),
             checked = AppState.secretMode,
             accent = accent,

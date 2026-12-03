@@ -58,7 +58,7 @@ object ManiFlixApi {
     private const val READ_TIMEOUT_SEC = 18L
     private const val WRITE_TIMEOUT_SEC = 18L
     private const val DISK_CACHE_BYTES = 64L * 1024L * 1024L
-    private const val USER_AGENT = "ManiFlix-Android/3.0.0"
+    private const val USER_AGENT = "ManiFlix-Android/3.0.3"
 
     private const val CF_PING_URL = "https://speed.cloudflare.com/__down?bytes=0"
     private const val CF_DOWN_5MB_URL = "https://speed.cloudflare.com/__down?bytes=5000000"
@@ -357,8 +357,18 @@ object ManiFlixApi {
         return parseMovieList(obj.optJSONArray("items"))
     }
 
-    suspend fun fetchSecretMovies(page: Int): Pair<List<MovieItem>, Int> {
-        val obj = requestJsonObject("/api/secret/movies?page=$page")
+    suspend fun fetchSecretGenres(query: String): List<Pair<String, String>> {
+        val encoded = java.net.URLEncoder.encode(query, "UTF-8")
+        val items = requestJsonObject("/api/secret/filters?kind=genre&q=$encoded").optJSONArray("items")
+            ?: return emptyList()
+        return (0 until items.length()).mapNotNull { index ->
+            val item = items.optJSONObject(index) ?: return@mapNotNull null
+            item.optString("slug") to item.optString("label")
+        }
+    }
+
+    suspend fun fetchSecretMovies(page: Int, genre: String): Pair<List<MovieItem>, Int> {
+        val obj = requestJsonObject("/api/secret/movies?filters=0&page=$page&genre=" + java.net.URLEncoder.encode(genre, "UTF-8"))
         val items = requireNotNull(obj.optJSONArray("items"))
         val totalPages = obj.optJSONObject("pagination")?.optInt("totalPages", 1) ?: 1
         return parseMovieList(items) to totalPages.coerceAtLeast(1)

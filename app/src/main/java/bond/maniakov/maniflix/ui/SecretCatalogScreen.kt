@@ -38,16 +38,35 @@ internal fun SecretCatalogScreen(
 ) {
     if (!AppState.secretMode) return
 
+    var genre by rememberSaveable { mutableStateOf("") }
+    var genreQuery by remember { mutableStateOf("") }
+    var showGenres by remember { mutableStateOf(false) }
+    var tags by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var genreFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(showGenres, genreQuery) {
+        if (showGenres) {
+            tags = emptyList()
+            genreFailed = false
+            try {
+                kotlinx.coroutines.delay(220)
+                tags = ManiFlixApi.fetchSecretGenres(genreQuery)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                genreFailed = true
+            }
+        }
+    }
     var page by rememberSaveable { mutableIntStateOf(1) }
     var retry by remember { mutableIntStateOf(0) }
-    var result by remember(page, retry) { mutableStateOf<Pair<List<MovieItem>, Int>?>(null) }
-    var failed by remember(page, retry) { mutableStateOf(false) }
+    var result by remember(page, retry, genre) { mutableStateOf<Pair<List<MovieItem>, Int>?>(null) }
+    var failed by remember(page, retry, genre) { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
 
-    LaunchedEffect(page, retry) {
+    LaunchedEffect(page, retry, genre) {
         gridState.scrollToItem(0)
         try {
-            result = ManiFlixApi.fetchSecretMovies(page)
+            result = ManiFlixApi.fetchSecretMovies(page, genre)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -66,6 +85,20 @@ internal fun SecretCatalogScreen(
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
                 Text(AppPreferences.tr("Bí mật", "Secret"))
+                Button(onClick = { showGenres = !showGenres }) { Text("Thể loại") }
+                if (showGenres) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = genreQuery,
+                        onValueChange = { genreQuery = it },
+                        label = { Text("Tìm thể loại") },
+                        singleLine = true
+                    )
+                    Button(onClick = { genre = ""; page = 1; showGenres = false }) { Text("Tất cả") }
+                    if (genreFailed) Text("Không tải được thể loại.")
+                    for ((slug, label) in tags.take(60)) {
+                        Button(onClick = { genre = slug; page = 1; showGenres = false }) { Text(label) }
+                    }
+                }
                 when {
                     failed -> Button(onClick = { retry++ }) {
                         Text(AppPreferences.tr("Thử lại", "Retry"))

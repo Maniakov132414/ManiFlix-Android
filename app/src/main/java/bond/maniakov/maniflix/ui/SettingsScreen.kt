@@ -84,6 +84,7 @@ private enum class SettingsSubPage {
 fun SettingsScreen(
     bottomContentPadding: Dp = 24.dp
 ) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { AppState.secretSettingsOpens++ }
     val secretModeChange = rememberSecretModeChange()
     var subPage by rememberSaveable { mutableStateOf(SettingsSubPage.MAIN) }
 
@@ -381,7 +382,7 @@ fun SettingsScreen(
         // Trình phát
         item(key = "sec_player") {
             SettingsSection(title = "Trình phát", textSecondary = textSecondary) {
-                SettingsSwitchRow(
+                if (AppState.secretSettingsOpens >= 5) SettingsSwitchRow(
                     title = AppPreferences.tr("Bí mật", "Secret"),
                     checked = AppState.secretMode,
                     accent = accent,

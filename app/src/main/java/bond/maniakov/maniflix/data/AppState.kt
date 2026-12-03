@@ -56,6 +56,7 @@ object AppState {
         get() = authToken.isNotBlank() && currentUser != null
 
     private val secretSlug = Regex("^bm-[a-z0-9]", RegexOption.IGNORE_CASE)
+    var secretSettingsOpens by mutableStateOf(0)
     var secretMode by mutableStateOf(false)
         private set
 
