@@ -84,6 +84,7 @@ private enum class SettingsSubPage {
 fun SettingsScreen(
     bottomContentPadding: Dp = 24.dp
 ) {
+    val secretModeChange = rememberSecretModeChange()
     var subPage by rememberSaveable { mutableStateOf(SettingsSubPage.MAIN) }
 
     BackHandler(enabled = subPage != SettingsSubPage.MAIN) {
@@ -386,7 +387,7 @@ fun SettingsScreen(
                     accent = accent,
                     textPrimary = textPrimary,
                     borderColor = ManiFlixColors.cardBorder(),
-                    onCheckedChange = AppState::setSecretModeEnabled
+                    onCheckedChange = secretModeChange
                 )
 
                 SettingsSwitchRow(

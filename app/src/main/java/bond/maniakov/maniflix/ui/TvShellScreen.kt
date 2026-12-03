@@ -1736,6 +1736,7 @@ private fun TvLibraryPane(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TvSettingsPane() {
+    val secretModeChange = rememberSecretModeChange()
     val scope = rememberCoroutineScope()
     val accent = ManiFlixColors.accent()
     val textPrimary = ManiFlixColors.textPrimary()
@@ -1761,7 +1762,7 @@ private fun TvSettingsPane() {
             accent = accent,
             textPrimary = textPrimary,
             borderColor = ManiFlixColors.cardBorder(),
-            onCheckedChange = AppState::setSecretModeEnabled
+            onCheckedChange = secretModeChange
         )
 
         // Language & Default Subtitle

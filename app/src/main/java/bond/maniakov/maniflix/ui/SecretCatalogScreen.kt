@@ -99,3 +99,33 @@ internal fun SecretCatalogScreen(
         }
     }
 }
+
+@Composable
+internal fun rememberSecretModeChange(): (Boolean) -> Unit {
+    var step by remember { mutableIntStateOf(-1) }
+    val prompts = listOf(
+        Triple("Một góc riêng của ManiFlix", "Danh mục này có nội dung dành cho người trưởng thành.", "Tiếp tục"),
+        Triple("Hiện trên thiết bị này?", "Phim từ đây có thể xuất hiện trong Tiếp tục xem khi Bí mật đang bật.", "Mình hiểu"),
+        Triple("Mở cửa nhé?", "Bạn có thể đóng lại bất cứ lúc nào trong Cài đặt.", "Mở Bí mật")
+    )
+    if (step >= 0) {
+        val (title, message, action) = prompts[step]
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { step = -1 },
+            title = { Text(title) },
+            text = { Text(message) },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { step = -1 }) { Text("Để sau") } },
+            confirmButton = {
+                Button(onClick = {
+                    if (step == prompts.lastIndex) {
+                        AppState.setSecretModeEnabled(true)
+                        step = -1
+                    } else step++
+                }) { Text(action) }
+            }
+        )
+    }
+    return { enabled ->
+        if (enabled) step = 0 else AppState.setSecretModeEnabled(false)
+    }
+}
