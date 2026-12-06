@@ -28,12 +28,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.captionBar
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -48,12 +51,6 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -90,6 +87,7 @@ import bond.maniakov.maniflix.player.PlayerSessionHolder
 import bond.maniakov.maniflix.ui.AuthSheetDialog
 import bond.maniakov.maniflix.ui.CachedPosterImage
 import bond.maniakov.maniflix.ui.DiscoverScreen
+import bond.maniakov.maniflix.ui.KineticSlashBadge
 import bond.maniakov.maniflix.ui.LibraryScreen
 import bond.maniakov.maniflix.ui.MovieDetailScreen
 import bond.maniakov.maniflix.ui.SecretCatalogScreen
@@ -298,41 +296,55 @@ private fun RootScaffold(
             )
         } else {
             Row(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.captionBar)) {
+            val borderColor = ManiFlixColors.cardBorder()
+            val visibleTabs = MainTab.entries.filter { it != MainTab.SECRET || AppState.secretMode }
             if (isWideScreen && !isPlayerOverlayVisible && !isPiP) {
-                NavigationRail(
-                    containerColor = surface.copy(alpha = 0.96f),
-                    modifier = Modifier.statusBarsPadding()
+                Column(
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
+                        .width(78.dp)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(surface.copy(alpha = 0.96f))
+                        .border(0.8.dp, borderColor, RoundedCornerShape(24.dp))
+                        .padding(vertical = 14.dp, horizontal = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    MainTab.entries.filter { it != MainTab.SECRET || AppState.secretMode }.forEach { tab ->
+                    KineticSlashBadge(size = 32.dp)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    visibleTabs.forEach { tab ->
                         val selected = selectedTab == tab
-                        NavigationRailItem(
-                            selected = selected,
-                            onClick = {
-                                selectedTab = tab
-                                detailStack.clear()
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = tab.label
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = tab.label,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            colors = NavigationRailItemDefaults.colors(
-                                selectedIconColor = accent,
-                                selectedTextColor = accent,
-                                indicatorColor = accent.copy(alpha = 0.16f),
-                                unselectedIconColor = textSecondary,
-                                unselectedTextColor = textSecondary
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (selected) accent.copy(alpha = 0.16f) else Color.Transparent)
+                                .clickable {
+                                    selectedTab = tab
+                                    detailStack.clear()
+                                }
+                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                tint = if (selected) accent else textSecondary,
+                                modifier = Modifier.size(21.dp)
                             )
-                        )
+                            Text(
+                                text = tab.label,
+                                fontSize = 10.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (selected) accent else textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -362,52 +374,63 @@ private fun RootScaffold(
                                 }
                             }
                         } else {
-                            Column(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 if (showMiniPlayer && activeEngine != null) {
                                     MiniPlayerBar(
                                         engine = activeEngine,
                                         onExpand = { AppState.isPlayerPresented = true },
                                         onClose = onClosePlayer,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                        modifier = Modifier.fillMaxWidth()
                                     )
                                 }
 
-                                NavigationBar(
-                                    containerColor = surface.copy(alpha = 0.96f),
-                                    tonalElevation = 0.dp
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(28.dp))
+                                        .background(surface.copy(alpha = 0.96f))
+                                        .border(0.8.dp, borderColor, RoundedCornerShape(28.dp))
+                                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    MainTab.entries.filter { it != MainTab.SECRET || AppState.secretMode }.forEach { tab ->
+                                    visibleTabs.forEach { tab ->
                                         val selected = selectedTab == tab
-                                        NavigationBarItem(
-                                            selected = selected,
-                                            onClick = {
-                                                selectedTab = tab
-                                                detailStack.clear()
-                                            },
-                                            icon = {
-                                                Icon(
-                                                    imageVector = tab.icon,
-                                                    contentDescription = tab.label
-                                                )
-                                            },
-                                            label = {
-                                                Text(
-                                                    text = tab.label,
-                                                    fontSize = 11.sp,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            },
-                                            colors = NavigationBarItemDefaults.colors(
-                                                selectedIconColor = accent,
-                                                selectedTextColor = accent,
-                                                indicatorColor = accent.copy(alpha = 0.16f),
-                                                unselectedIconColor = textSecondary,
-                                                unselectedTextColor = textSecondary
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(22.dp))
+                                                .background(if (selected) accent.copy(alpha = 0.16f) else Color.Transparent)
+                                                .clickable {
+                                                    selectedTab = tab
+                                                    detailStack.clear()
+                                                }
+                                                .padding(vertical = 7.dp, horizontal = 4.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = tab.icon,
+                                                contentDescription = tab.label,
+                                                tint = if (selected) accent else textSecondary,
+                                                modifier = Modifier.size(20.dp)
                                             )
-                                        )
+                                            Text(
+                                                text = tab.label,
+                                                fontSize = 10.sp,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                color = if (selected) accent else textSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }

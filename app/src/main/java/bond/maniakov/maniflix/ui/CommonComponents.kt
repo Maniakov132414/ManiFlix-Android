@@ -2,6 +2,7 @@ package bond.maniakov.maniflix.ui
 
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkAdd
@@ -50,6 +52,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -211,36 +214,100 @@ fun triggerHaptic(haptic: HapticFeedback, strong: Boolean = false) {
 }
 
 @Composable
+fun KineticSlashBadge(
+    modifier: Modifier = Modifier,
+    size: Dp = 28.dp
+) {
+    val accent = ManiFlixColors.accent()
+    val shape = RoundedCornerShape((size.value * 0.28f).dp)
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(Color(0xFF121318))
+            .border(0.75.dp, Color.White.copy(alpha = 0.14f), shape)
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val s = this.size.minDimension / 100f
+            // Left slash
+            val leftSlash = Path().apply {
+                moveTo(22f * s, 69f * s)
+                lineTo(33f * s, 30f * s)
+                cubicTo(33.8f * s, 27.3f * s, 36.2f * s, 25.5f * s, 39f * s, 25.5f * s)
+                lineTo(40.5f * s, 25.5f * s)
+                cubicTo(43.2f * s, 25.5f * s, 45.2f * s, 28f * s, 44.5f * s, 30.6f * s)
+                lineTo(33.5f * s, 69.5f * s)
+                cubicTo(32.8f * s, 72.1f * s, 30.4f * s, 74f * s, 27.6f * s, 74f * s)
+                lineTo(26.2f * s, 74f * s)
+                cubicTo(23.4f * s, 74f * s, 21.3f * s, 71.6f * s, 22f * s, 69f * s)
+                close()
+            }
+            drawPath(leftSlash, color = Color.White)
+
+            // Right slash
+            val rightSlash = Path().apply {
+                moveTo(41f * s, 69f * s)
+                lineTo(52f * s, 30f * s)
+                cubicTo(52.8f * s, 27.3f * s, 55.2f * s, 25.5f * s, 58f * s, 25.5f * s)
+                lineTo(59.5f * s, 25.5f * s)
+                cubicTo(62.2f * s, 25.5f * s, 64.2f * s, 28f * s, 63.5f * s, 30.6f * s)
+                lineTo(52.5f * s, 69.5f * s)
+                cubicTo(51.8f * s, 72.1f * s, 49.4f * s, 74f * s, 46.6f * s, 74f * s)
+                lineTo(45.2f * s, 74f * s)
+                cubicTo(42.4f * s, 74f * s, 40.3f * s, 71.6f * s, 41f * s, 69f * s)
+                close()
+            }
+            drawPath(rightSlash, color = Color.White.copy(alpha = 0.88f))
+
+            // Accent play triangle
+            val playTri = Path().apply {
+                moveTo(61.5f * s, 39.8f * s)
+                lineTo(77.9f * s, 48.7f * s)
+                lineTo(61.5f * s, 57.6f * s)
+                close()
+            }
+            drawPath(
+                playTri,
+                brush = Brush.linearGradient(
+                    colors = listOf(Color(0xFFFF6B4A), accent)
+                )
+            )
+
+            // Subtle dot
+            drawCircle(
+                color = Color.White.copy(alpha = 0.24f),
+                radius = 4.5f * s,
+                center = Offset(67.5f * s, 68f * s)
+            )
+        }
+    }
+}
+
+@Composable
 fun appleGlassSurfaceModifier(
     cornerRadius: Dp = 14.dp,
     highlighted: Boolean = false
 ): Modifier {
-    val style = AppPreferences.surfaceStyle
     val isLight = ManiFlixColors.isLight()
     val accent = ManiFlixColors.accent()
     val surface = ManiFlixColors.surface()
     val shape = RoundedCornerShape(cornerRadius)
 
     val fillColor = when {
-        highlighted -> accent.copy(alpha = if (isLight) 0.16f else 0.24f)
-        style == SurfaceStyle.TRANSLUCENT -> if (isLight) {
-            surface.copy(alpha = 0.84f)
-        } else {
-            Color.White.copy(alpha = if (AppPreferences.oledBlackEnabled) 0.08f else 0.11f)
-        }
-        style == SurfaceStyle.MINIMAL -> surface
-        else -> surface.copy(alpha = if (isLight) 0.96f else 0.92f)
+        highlighted -> accent.copy(alpha = if (isLight) 0.14f else 0.20f)
+        AppPreferences.surfaceStyle == SurfaceStyle.MINIMAL -> surface
+        else -> ManiFlixColors.surfaceElevated()
     }
 
     val borderColor = when {
-        highlighted -> accent.copy(alpha = 0.90f)
+        highlighted -> accent.copy(alpha = 0.85f)
         else -> ManiFlixColors.cardBorder()
     }
 
     return Modifier
         .clip(shape)
         .background(fillColor)
-        .border(width = if (highlighted) 1.dp else 0.6.dp, color = borderColor, shape = shape)
+        .border(width = if (highlighted) 1.dp else 0.7.dp, color = borderColor, shape = shape)
 }
 
 @Composable
@@ -296,20 +363,13 @@ fun MoviePosterCard(
     val haptic = LocalHapticFeedback.current
     var menuExpanded by remember { mutableStateOf(false) }
 
-    val cardShape = RoundedCornerShape(14.dp)
+    val cardShape = RoundedCornerShape(16.dp)
     val badgeText = movie.quality.takeIf { it.isNotBlank() }
         ?: movie.episodeCurrent.takeIf { it.isNotBlank() }
     val is4kBadge = badgeText?.let { it.contains("4K", ignoreCase = true) || it.contains("2160") } == true
     val primaryText = ManiFlixColors.textPrimary()
     val secondaryText = ManiFlixColors.textSecondary()
     val borderColor = ManiFlixColors.cardBorder()
-    val liquidBorder = Brush.linearGradient(
-        colors = listOf(
-            Color.White.copy(alpha = 0.30f),
-            borderColor,
-            Color.White.copy(alpha = 0.08f)
-        )
-    )
 
     Column(
         modifier = modifier
@@ -331,7 +391,7 @@ fun MoviePosterCard(
                 .aspectRatio(2f / 3f)
                 .clip(cardShape)
                 .background(ManiFlixColors.surfaceElevated())
-                .border(0.85.dp, liquidBorder, cardShape)
+                .border(0.75.dp, borderColor, cardShape)
         ) {
             val primaryUrl = movie.displayPosterUrl.ifBlank { movie.displayThumbUrl }
             val secondaryUrl = movie.displayThumbUrl.ifBlank { movie.displayPosterUrl }
@@ -348,9 +408,9 @@ fun MoviePosterCard(
 
             if (!badgeText.isNullOrBlank()) {
                 val pillBg = if (is4kBadge) {
-                    Brush.horizontalGradient(listOf(Color(0xFFFBBF24), Color(0xFFD97706)))
+                    Color(0xFFFBBF24)
                 } else {
-                    Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.74f), Color.Black.copy(alpha = 0.64f)))
+                    Color(0xCC111216)
                 }
                 Text(
                     text = badgeText,
@@ -360,28 +420,29 @@ fun MoviePosterCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(7.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .clip(CircleShape)
                         .background(pillBg)
-                        .border(0.5.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .border(0.6.dp, Color.White.copy(alpha = if (is4kBadge) 0.35f else 0.18f), CircleShape)
+                        .padding(horizontal = 7.dp, vertical = 2.5.dp)
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(7.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.Top
         ) {
             Text(
                 text = movie.localizedPrimaryTitle(AppPreferences.uiLanguage),
                 fontSize = 13.sp,
+                lineHeight = 16.5.sp,
                 fontWeight = FontWeight.Medium,
                 color = primaryText,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
@@ -421,6 +482,7 @@ fun MoviePosterCard(
             .joinToString(" • ")
 
         if (metaLine.isNotBlank()) {
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = metaLine,
                 fontSize = 11.sp,

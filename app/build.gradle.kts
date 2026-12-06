@@ -52,8 +52,8 @@ android {
         applicationId = "bond.maniakov.maniflix"
         minSdk = 24
         targetSdk = 35
-        versionCode = 305
-        versionName = "3.0.5"
+        versionCode = 310
+        versionName = "3.1.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -92,8 +92,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }

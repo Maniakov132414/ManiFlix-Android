@@ -187,6 +187,12 @@ object AppPreferences {
     private const val KEY_HAPTICS = "pref.hapticsEnabled"
     private const val KEY_SOUND_PROFILE = "pref.soundProfile"
     private const val KEY_COMFORT_GAIN = "pref.comfortGain"
+    private const val KEY_VOLUME_BOOST_PCT = "pref.volumeBoostPct"
+    private const val KEY_SUBTITLE_SCALE = "pref.subtitleScale"
+    private const val KEY_SUBTITLE_COLOR_HEX = "pref.subtitleColorHex"
+    private const val KEY_SUBTITLE_STYLE = "pref.subtitleStyle"
+    private const val KEY_SUBTITLE_BOLD = "pref.subtitleBold"
+    private const val KEY_SUBTITLE_POSITION = "pref.subtitlePosition"
     private const val KEY_AUTO_PIP = "pref.autoPiP"
     private const val KEY_AUTO_ROTATE = "pref.autoRotateLandscape"
     private const val KEY_AUTO_CUT_ADS = "pref.autoCutAds"
@@ -359,6 +365,60 @@ object AppPreferences {
             prefs?.edit()?.putFloat(KEY_COMFORT_GAIN, clamped)?.apply()
         }
 
+    private var _volumeBoostPct by mutableIntStateOf(100)
+    var volumeBoostPct: Int
+        get() = _volumeBoostPct
+        set(value) {
+            val clamped = value.coerceIn(100, 300)
+            val snapped = (100 + (((clamped - 100) + 12) / 25) * 25).coerceIn(100, 300)
+            _volumeBoostPct = snapped
+            prefs?.edit()?.putInt(KEY_VOLUME_BOOST_PCT, snapped)?.apply()
+        }
+
+    private var _subtitleScale by mutableIntStateOf(100)
+    var subtitleScale: Int
+        get() = _subtitleScale
+        set(value) {
+            val clamped = value.coerceIn(60, 200)
+            _subtitleScale = clamped
+            prefs?.edit()?.putInt(KEY_SUBTITLE_SCALE, clamped)?.apply()
+        }
+
+    private var _subtitleColorHex by mutableStateOf("#FFFFFF")
+    var subtitleColorHex: String
+        get() = _subtitleColorHex
+        set(value) {
+            val normalized = normalizeSubtitleColor(value)
+            _subtitleColorHex = normalized
+            prefs?.edit()?.putString(KEY_SUBTITLE_COLOR_HEX, normalized)?.apply()
+        }
+
+    private var _subtitleStyle by mutableStateOf("outline")
+    var subtitleStyle: String
+        get() = _subtitleStyle
+        set(value) {
+            val normalized = normalizeSubtitleStyle(value)
+            _subtitleStyle = normalized
+            prefs?.edit()?.putString(KEY_SUBTITLE_STYLE, normalized)?.apply()
+        }
+
+    private var _subtitleBold by mutableStateOf(true)
+    var subtitleBold: Boolean
+        get() = _subtitleBold
+        set(value) {
+            _subtitleBold = value
+            prefs?.edit()?.putBoolean(KEY_SUBTITLE_BOLD, value)?.apply()
+        }
+
+    private var _subtitlePosition by mutableStateOf("mid")
+    var subtitlePosition: String
+        get() = _subtitlePosition
+        set(value) {
+            val normalized = normalizeSubtitlePosition(value)
+            _subtitlePosition = normalized
+            prefs?.edit()?.putString(KEY_SUBTITLE_POSITION, normalized)?.apply()
+        }
+
     private var _autoPiP by mutableStateOf(true)
     var autoPiP: Boolean
         get() = _autoPiP
@@ -516,6 +576,13 @@ object AppPreferences {
         _soundProfile = parseEnum(sp.getString(KEY_SOUND_PROFILE, null), SoundProfileMode.STANDARD)
         val gain = sp.getFloat(KEY_COMFORT_GAIN, 1.0f)
         _comfortGain = if (gain > 0.1f) gain.coerceIn(0.5f, 1.5f) else 1.0f
+        val rawBoost = sp.getInt(KEY_VOLUME_BOOST_PCT, 100).coerceIn(100, 300)
+        _volumeBoostPct = (100 + (((rawBoost - 100) + 12) / 25) * 25).coerceIn(100, 300)
+        _subtitleScale = sp.getInt(KEY_SUBTITLE_SCALE, 100).coerceIn(60, 200)
+        _subtitleColorHex = normalizeSubtitleColor(sp.getString(KEY_SUBTITLE_COLOR_HEX, "#FFFFFF"))
+        _subtitleStyle = normalizeSubtitleStyle(sp.getString(KEY_SUBTITLE_STYLE, "outline"))
+        _subtitleBold = sp.getBoolean(KEY_SUBTITLE_BOLD, true)
+        _subtitlePosition = normalizeSubtitlePosition(sp.getString(KEY_SUBTITLE_POSITION, "mid"))
 
         _autoPiP = sp.getBoolean(KEY_AUTO_PIP, true)
         _autoRotateLandscape = sp.getBoolean(KEY_AUTO_ROTATE, false)
@@ -607,6 +674,29 @@ object AppPreferences {
         return 0.2126f * r + 0.7152f * g + 0.0722f * b
     }
 
+    fun resetSubtitleStyle() {
+        subtitleScale = 100
+        subtitleColorHex = "#FFFFFF"
+        subtitleStyle = "outline"
+        subtitleBold = true
+        subtitlePosition = "mid"
+    }
+
+    private fun normalizeSubtitleColor(raw: String?): String {
+        val upper = raw?.trim()?.uppercase().orEmpty()
+        return if (upper in setOf("#FFFFFF", "#FFE066", "#7DD3FC", "#CBD5E1", "#FDA4AF")) upper else "#FFFFFF"
+    }
+
+    private fun normalizeSubtitleStyle(raw: String?): String {
+        val lower = raw?.trim()?.lowercase().orEmpty()
+        return if (lower in setOf("outline", "shadow", "box55", "box85")) lower else "outline"
+    }
+
+    private fun normalizeSubtitlePosition(raw: String?): String {
+        val lower = raw?.trim()?.lowercase().orEmpty()
+        return if (lower in setOf("low", "mid", "high")) lower else "mid"
+    }
+
     fun resetCustomAspect() {
         playerCustomZoom = 1.0f
         playerCustomScaleX = 1.0f
@@ -637,6 +727,8 @@ object AppPreferences {
         hapticsEnabled = true
         soundProfile = SoundProfileMode.STANDARD
         comfortGain = 1f
+        volumeBoostPct = 100
+        resetSubtitleStyle()
         autoPiP = true
         autoRotateLandscape = false
         autoCutAds = true

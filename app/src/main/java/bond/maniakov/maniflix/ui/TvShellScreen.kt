@@ -200,17 +200,14 @@ fun TvShellScreen(
             .padding(start = 28.dp, end = 28.dp, top = 20.dp, bottom = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(22.dp)
     ) {
-        // Left 10-foot Liquid Glass Navigation Rail
-        val railRim = Brush.verticalGradient(
-            colors = listOf(Color.White.copy(alpha = 0.28f), borderColor)
-        )
+        // Left 10-foot Editorial Noir Floating Navigation Rail
         Column(
             modifier = Modifier
                 .width(208.dp)
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(22.dp))
-                .background(surface.copy(alpha = 0.94f))
-                .border(1.dp, railRim, RoundedCornerShape(22.dp))
+                .background(surface.copy(alpha = 0.96f))
+                .border(0.8.dp, borderColor, RoundedCornerShape(22.dp))
                 .padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -525,7 +522,7 @@ private fun TvMovieCard(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         TvFocusableCard(
-            cornerRadius = 12.dp,
+            cornerRadius = 16.dp,
             scaleOnFocus = 1.06f,
             onFocused = onFocused,
             onClick = onClick,
@@ -561,11 +558,12 @@ private fun TvMovieCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(6.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color.Black.copy(alpha = 0.70f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xCC111216))
+                            .border(0.6.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                            .padding(horizontal = 7.dp, vertical = 2.5.dp)
                     )
                 }
             }
@@ -574,9 +572,10 @@ private fun TvMovieCard(
         Text(
             text = movie.localizedPrimaryTitle(AppPreferences.uiLanguage),
             fontSize = 13.sp,
+            lineHeight = 16.5.sp,
             fontWeight = FontWeight.Medium,
             color = textPrimary,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
 

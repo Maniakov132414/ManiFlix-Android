@@ -4,18 +4,16 @@ import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.audiofx.Equalizer
-import android.media.audiofx.LoudnessEnhancer
 import android.os.Build
 import bond.maniakov.maniflix.data.AppPreferences
 import bond.maniakov.maniflix.data.SoundProfileMode
 
 /**
- * Manages audio output routing diagnostics and ExoPlayer audiofx Equalizer/LoudnessEnhancer.
+ * Manages audio output routing diagnostics and ExoPlayer audiofx Equalizer.
  */
 object SpatialAudioController {
 
     private var equalizer: Equalizer? = null
-    private var loudnessEnhancer: LoudnessEnhancer? = null
     private var attachedSessionId: Int = 0
 
     fun currentAudioOutputLabel(context: Context): String {
@@ -52,8 +50,13 @@ object SpatialAudioController {
     }
 
     fun activeAudioSummary(context: Context): String {
-        val gainPct = (AppPreferences.comfortGain * 100).toInt()
-        return "${AppPreferences.soundProfile.title} • $gainPct% (${currentAudioOutputLabel(context)})"
+        val boostPct = AppPreferences.volumeBoostPct
+        val gainLabel = if (boostPct > 100) {
+            "Boost $boostPct%"
+        } else {
+            "${(AppPreferences.comfortGain * 100).toInt()}%"
+        }
+        return "${AppPreferences.soundProfile.title} • $gainLabel (${currentAudioOutputLabel(context)})"
     }
 
     fun attachToAudioSession(context: Context, audioSessionId: Int) {
@@ -65,9 +68,6 @@ object SpatialAudioController {
             runCatching {
                 equalizer = Equalizer(0, audioSessionId)
             }
-            runCatching {
-                loudnessEnhancer = LoudnessEnhancer(audioSessionId)
-            }
         }
 
         applyCurrentEffects()
@@ -75,7 +75,6 @@ object SpatialAudioController {
 
     private fun applyCurrentEffects() {
         val profile = AppPreferences.soundProfile
-        val comfortGain = AppPreferences.comfortGain
 
         runCatching {
             val eq = equalizer ?: return@runCatching
@@ -110,28 +109,11 @@ object SpatialAudioController {
                 eq.setBandLevel(band, clamped)
             }
         }
-
-        runCatching {
-            val enhancer = loudnessEnhancer ?: return@runCatching
-            val extraGainMb = ((comfortGain - 1.0f).coerceAtLeast(0f) * 800f).toInt()
-            val profileGainMb = when (profile) {
-                SoundProfileMode.STANDARD -> 0
-                SoundProfileMode.DIALOGUE -> 160
-                SoundProfileMode.BASS_BOOST -> 100
-            }
-            val gainMb = profileGainMb + extraGainMb
-            enhancer.enabled = gainMb > 0
-            if (gainMb > 0) {
-                enhancer.setTargetGain(gainMb)
-            }
-        }
     }
 
     fun release() {
         runCatching { equalizer?.release() }
-        runCatching { loudnessEnhancer?.release() }
         equalizer = null
-        loudnessEnhancer = null
         attachedSessionId = 0
     }
 }

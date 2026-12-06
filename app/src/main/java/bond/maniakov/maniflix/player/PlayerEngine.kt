@@ -1,6 +1,7 @@
 package bond.maniakov.maniflix.player
 
 import android.content.Context
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Looper
 import androidx.annotation.OptIn
@@ -210,6 +211,9 @@ class PlayerEngine(
     private var adsFetchJob: Job? = null
     private var tickerJob: Job? = null
     private var isShutDown = false
+    private var trackedAudioSessionId: Int = C.AUDIO_SESSION_ID_UNSET
+    private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var loudnessSessionId: Int = C.AUDIO_SESSION_ID_UNSET
 
     private val httpDataSourceFactory = DefaultHttpDataSource.Factory()
         .setUserAgent("Mozilla/5.0 (Linux; Android 14; ManiFlix) AppleWebKit/537.36")
@@ -283,7 +287,9 @@ class PlayerEngine(
         }
 
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            trackedAudioSessionId = audioSessionId
             SpatialAudioController.attachToAudioSession(appContext, audioSessionId)
+            applyVolumeBoostInternal()
         }
 
         override fun onTracksChanged(tracks: Tracks) {
@@ -857,16 +863,67 @@ class PlayerEngine(
         refreshAudioEffectsInternal(showBanner = true)
     }
 
+    fun updateVolumeBoost(pct: Int, showBanner: Boolean = false) {
+        AppPreferences.volumeBoostPct = pct
+        applyComfortVolume()
+        applyVolumeBoostInternal()
+        if (showBanner) {
+            showToast(if (AppPreferences.volumeBoostPct > 100) "Khuếch đại âm lượng ${AppPreferences.volumeBoostPct}%" else "Âm lượng 100%")
+        }
+    }
+
     private fun applyComfortVolume() {
-        exoPlayer.volume = AppPreferences.comfortGain.coerceIn(0.25f, 1.0f)
+        val baseVol = if (AppPreferences.volumeBoostPct > 100) 1.0f else AppPreferences.comfortGain.coerceIn(0.25f, 1.0f)
+        exoPlayer.volume = baseVol
+    }
+
+    private fun applyVolumeBoostInternal() {
+        val sessionId = if (trackedAudioSessionId > 0) trackedAudioSessionId else exoPlayer.audioSessionId
+        if (sessionId <= 0) return
+        val pct = AppPreferences.volumeBoostPct.coerceIn(100, 300)
+        try {
+            if (pct <= 100) {
+                loudnessEnhancer?.let { enhancer ->
+                    enhancer.setTargetGain(0)
+                    enhancer.enabled = false
+                }
+                return
+            }
+            if (loudnessEnhancer == null || loudnessSessionId != sessionId) {
+                try {
+                    loudnessEnhancer?.release()
+                } catch (_: Throwable) {
+                }
+                loudnessEnhancer = LoudnessEnhancer(sessionId)
+                loudnessSessionId = sessionId
+            }
+            val gainMb = (((pct - 100) / 200f) * 1800f).toInt().coerceIn(0, 1800)
+            loudnessEnhancer?.setTargetGain(gainMb)
+            loudnessEnhancer?.enabled = pct > 100
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun releaseLoudnessEnhancer() {
+        try {
+            loudnessEnhancer?.enabled = false
+        } catch (_: Throwable) {
+        }
+        try {
+            loudnessEnhancer?.release()
+        } catch (_: Throwable) {
+        }
+        loudnessEnhancer = null
+        loudnessSessionId = C.AUDIO_SESSION_ID_UNSET
     }
 
     private fun refreshAudioEffectsInternal(showBanner: Boolean) {
         applyComfortVolume()
-        val sessionId = exoPlayer.audioSessionId
+        val sessionId = if (trackedAudioSessionId > 0) trackedAudioSessionId else exoPlayer.audioSessionId
         if (sessionId > 0) {
             SpatialAudioController.attachToAudioSession(appContext, sessionId)
         }
+        applyVolumeBoostInternal()
         if (showBanner) {
             showToast(SpatialAudioController.activeAudioSummary(appContext))
         }
@@ -915,6 +972,7 @@ class PlayerEngine(
         runCatching { exoPlayer.stop() }
         runCatching { mediaSession?.release() }
         mediaSession = null
+        releaseLoudnessEnhancer()
         runCatching { exoPlayer.release() }
         SpatialAudioController.release()
         scope.cancel()

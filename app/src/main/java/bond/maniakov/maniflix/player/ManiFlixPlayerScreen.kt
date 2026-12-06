@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Color as AndroidColor
+import android.graphics.Typeface
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -59,6 +61,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -145,7 +148,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import bond.maniakov.maniflix.usesTvLayout
 import bond.maniakov.maniflix.data.AppPreferences
 import bond.maniakov.maniflix.data.ExternalPlayerOption
@@ -259,16 +264,10 @@ fun ManiFlixPlayerScreen(
         }
     }
 
-    LaunchedEffect(showControls, engine.isPlaying, isDraggingScrubber, interactionNonce, isLocked, isInPiP, showAspectSheet) {
-        if (showControls && engine.isPlaying && !isDraggingScrubber && !isInPiP && !showAspectSheet) {
+    LaunchedEffect(showControls, engine.isPlaying, isDraggingScrubber, interactionNonce, isLocked, isInPiP, showAspectSheet, showSubtitleDrawer, showAudioDrawer, showEpisodeDrawer) {
+        if (showControls && engine.isPlaying && !isDraggingScrubber && !isInPiP && !showAspectSheet && !showSubtitleDrawer && !showAudioDrawer && !showEpisodeDrawer) {
             delay(4_000L)
             showControls = false
-        }
-    }
-
-    LaunchedEffect(engine.hasEngSub) {
-        if (!engine.hasEngSub && showSubtitleDrawer) {
-            showSubtitleDrawer = false
         }
     }
 
@@ -354,7 +353,7 @@ fun ManiFlixPlayerScreen(
                         true
                     }
                     AndroidKeyEvent.KEYCODE_CAPTIONS -> {
-                        if (!isLocked && engine.hasEngSub) {
+                        if (!isLocked) {
                             showControls = true
                             showSubtitleDrawer = !showSubtitleDrawer
                             bumpAutoHide()
@@ -484,15 +483,22 @@ fun ManiFlixPlayerScreen(
                 scaleY = finalScaleY
             }
 
+            val subScale = AppPreferences.subtitleScale
+            val subColorHex = AppPreferences.subtitleColorHex
+            val subStyle = AppPreferences.subtitleStyle
+            val subBold = AppPreferences.subtitleBold
+            val subPosition = AppPreferences.subtitlePosition
+
             AndroidView(
                 modifier = videoModifier,
                 factory = { ctx ->
                     PlayerView(ctx).apply {
                         useController = false
                         setKeepContentOnPlayerReset(true)
-                        setShutterBackgroundColor(android.graphics.Color.BLACK)
+                        setShutterBackgroundColor(AndroidColor.BLACK)
                         player = engine.exoPlayer
                         this.resizeMode = resizeMode
+                        applySubtitleAppearance(this, subScale, subColorHex, subStyle, subBold, subPosition)
                     }
                 },
                 update = { view ->
@@ -502,6 +508,7 @@ fun ManiFlixPlayerScreen(
                     if (view.resizeMode != resizeMode) {
                         view.resizeMode = resizeMode
                     }
+                    applySubtitleAppearance(view, subScale, subColorHex, subStyle, subBold, subPosition)
                 }
             )
         }
@@ -957,6 +964,12 @@ fun ManiFlixPlayerScreen(
                             } else {
                                 "${engine.playbackRate}x"
                             }
+                            val boostPctTop = AppPreferences.volumeBoostPct
+                            val audioPillText = if (boostPctTop > 100) {
+                                "Âm ${boostPctTop}% • $rateLabel"
+                            } else {
+                                "Âm & Tốc độ ($rateLabel)"
+                            }
                             GlassPill(
                                 clickable = true,
                                 horizontalPadding = 10.dp,
@@ -968,13 +981,13 @@ fun ManiFlixPlayerScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Tune,
                                     contentDescription = "Âm & Tốc độ",
-                                    tint = Color.White,
+                                    tint = if (boostPctTop > 150) Color(0xFFF59E0B) else Color.White,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(Modifier.width(5.dp))
                                 Text(
-                                    text = "Âm & Tốc độ ($rateLabel)",
-                                    color = Color.White,
+                                    text = audioPillText,
+                                    color = if (boostPctTop > 150) Color(0xFFFCD34D) else Color.White,
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
@@ -1221,33 +1234,31 @@ fun ManiFlixPlayerScreen(
 
                                 Spacer(Modifier.weight(1f))
 
-                                if (engine.hasEngSub) {
-                                    GlassPill(
-                                        clickable = true,
-                                        horizontalPadding = 9.dp,
-                                        onClick = {
-                                            bumpAutoHide()
-                                            triggerHaptic()
-                                            showSubtitleDrawer = true
-                                        }
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Subtitles,
-                                            contentDescription = "Phụ đề",
-                                            tint = if (engine.selectedSubtitleId != "off") accentColor else Color.White,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(
-                                            text = engine.currentSubtitleShortLabel,
-                                            color = Color.White,
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                GlassPill(
+                                    clickable = true,
+                                    horizontalPadding = 9.dp,
+                                    onClick = {
+                                        bumpAutoHide()
+                                        triggerHaptic()
+                                        showSubtitleDrawer = true
                                     }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Subtitles,
+                                        contentDescription = "Phụ đề",
+                                        tint = if (engine.selectedSubtitleId != "off") accentColor else Color.White,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = engine.currentSubtitleShortLabel,
+                                        color = Color.White,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
 
                                 val aspectBadge = if (engine.customZoom != 1f) {
@@ -1315,18 +1326,44 @@ fun ManiFlixPlayerScreen(
         }
     }
 
-    // Subtitle Modal Sheet
+    // Subtitle Modal Sheet (Tracks + Full Appearance Customization for Touch & TV D-pad)
     if (showSubtitleDrawer) {
         val subSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val colorPresets = remember {
+            listOf(
+                "#FFFFFF" to "Trắng",
+                "#FFE066" to "Vàng",
+                "#7DD3FC" to "Xanh",
+                "#CBD5E1" to "Bạc",
+                "#FDA4AF" to "Hồng"
+            )
+        }
+        val stylePresets = remember {
+            listOf(
+                "outline" to "Viền đen",
+                "shadow" to "Đổ bóng",
+                "box55" to "Nền 55%",
+                "box85" to "Nền 85%"
+            )
+        }
+        val positionPresets = remember {
+            listOf(
+                "low" to "Thấp",
+                "mid" to "Giữa",
+                "high" to "Cao"
+            )
+        }
+
         ModalBottomSheet(
             onDismissRequest = { showSubtitleDrawer = false },
             sheetState = subSheetState,
-            containerColor = Color(0xFF18181B),
+            containerColor = Color(0xFF141418),
             contentColor = Color.White
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1337,60 +1374,311 @@ fun ManiFlixPlayerScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Phụ đề",
+                        text = "Phụ đề & Tuỳ chỉnh",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
-                    TextButton(onClick = { showSubtitleDrawer = false }) {
-                        Text("Xong", color = accentColor, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AspectFocusablePill(
+                            label = "Đặt lại",
+                            selected = false,
+                            accentColor = accentColor,
+                            onAccentColor = onAccentColor,
+                            onClick = {
+                                AppPreferences.resetSubtitleStyle()
+                                engine.showToast("Đã đặt lại kiểu phụ đề")
+                                triggerHaptic()
+                            }
+                        )
+                        AspectFocusablePill(
+                            label = "Xong",
+                            selected = true,
+                            accentColor = accentColor,
+                            onAccentColor = onAccentColor,
+                            onClick = { showSubtitleDrawer = false }
+                        )
                     }
                 }
 
                 if (engine.availableSubtitles.isEmpty()) {
                     Text(
-                        text = "Tập này không có phụ đề rời.",
-                        fontSize = 13.sp,
-                        color = Color.White.copy(alpha = 0.65f),
-                        modifier = Modifier.padding(bottom = 16.dp)
+                        text = "Tập này chưa có phụ đề rời — các tuỳ chỉnh bên dưới vẫn áp dụng cho phụ đề HLS.",
+                        fontSize = 12.5.sp,
+                        color = Color.White.copy(alpha = 0.65f)
                     )
                 } else {
+                    Text("Ngôn ngữ phụ đề", fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.72f))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(bottom = 16.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         engine.availableSubtitles.forEach { sub ->
                             val selected = engine.selectedSubtitleId == sub.id
-                            FilterChip(
+                            AspectFocusablePill(
+                                label = sub.label,
                                 selected = selected,
+                                accentColor = accentColor,
+                                onAccentColor = onAccentColor,
                                 onClick = {
                                     engine.selectSubtitle(sub.id)
-                                    showSubtitleDrawer = false
-                                },
-                                label = { Text(sub.label, fontSize = 13.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = accentColor,
-                                    selectedLabelColor = onAccentColor,
-                                    containerColor = Color.White.copy(alpha = 0.08f),
-                                    labelColor = Color.White.copy(alpha = 0.9f)
-                                )
+                                    triggerHaptic()
+                                }
                             )
                         }
-                        val offSelected = engine.selectedSubtitleId == "off"
-                        FilterChip(
-                            selected = offSelected,
+                        AspectFocusablePill(
+                            label = "Tắt phụ đề",
+                            selected = engine.selectedSubtitleId == "off",
+                            accentColor = accentColor,
+                            onAccentColor = onAccentColor,
                             onClick = {
                                 engine.selectSubtitle("off")
-                                showSubtitleDrawer = false
-                            },
-                            label = { Text("Tắt phụ đề", fontSize = 13.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = accentColor,
-                                selectedLabelColor = onAccentColor,
-                                containerColor = Color.White.copy(alpha = 0.08f),
-                                labelColor = Color.White.copy(alpha = 0.9f)
-                            )
+                                triggerHaptic()
+                            }
                         )
+                    }
+                }
+
+                HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+
+                // Size +/- & Slider (60..200%)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Cỡ chữ phụ đề",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White.copy(alpha = 0.88f)
+                        )
+                        Text(
+                            text = "${AppPreferences.subtitleScale}%",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accentColor
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AspectFocusablePill(
+                            label = "-10%",
+                            selected = false,
+                            accentColor = accentColor,
+                            onAccentColor = onAccentColor,
+                            onClick = {
+                                AppPreferences.subtitleScale = (AppPreferences.subtitleScale - 10).coerceIn(60, 200)
+                                triggerHaptic()
+                            }
+                        )
+                        Slider(
+                            value = AppPreferences.subtitleScale.toFloat(),
+                            onValueChange = {
+                                AppPreferences.subtitleScale = it.roundToInt().coerceIn(60, 200)
+                            },
+                            valueRange = 60f..200f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color.White,
+                                activeTrackColor = accentColor,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.24f)
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(28.dp)
+                        )
+                        AspectFocusablePill(
+                            label = "+10%",
+                            selected = false,
+                            accentColor = accentColor,
+                            onAccentColor = onAccentColor,
+                            onClick = {
+                                AppPreferences.subtitleScale = (AppPreferences.subtitleScale + 10).coerceIn(60, 200)
+                                triggerHaptic()
+                            }
+                        )
+                    }
+                }
+
+                // 5 Color Swatches
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Màu chữ",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.88f)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        colorPresets.forEach { (hex, label) ->
+                            val selected = AppPreferences.subtitleColorHex.equals(hex, ignoreCase = true)
+                            val swatchColor = Color(AndroidColor.parseColor(hex))
+                            var isFocused by remember { mutableStateOf(false) }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(swatchColor)
+                                    .border(
+                                        width = when {
+                                            isFocused -> 2.5.dp
+                                            selected -> 2.dp
+                                            else -> 1.dp
+                                        },
+                                        color = when {
+                                            isFocused -> Color.White
+                                            selected -> accentColor
+                                            else -> Color.White.copy(alpha = 0.25f)
+                                        },
+                                        shape = CircleShape
+                                    )
+                                    .onFocusChanged { isFocused = it.isFocused }
+                                    .clickable {
+                                        AppPreferences.subtitleColorHex = hex
+                                        triggerHaptic()
+                                    }
+                            ) {
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = label,
+                                        tint = Color(0xFF111216),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 4 Display Styles
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Kiểu viền & nền",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.88f)
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        stylePresets.forEach { (key, label) ->
+                            AspectFocusablePill(
+                                label = label,
+                                selected = AppPreferences.subtitleStyle == key,
+                                accentColor = accentColor,
+                                onAccentColor = onAccentColor,
+                                onClick = {
+                                    AppPreferences.subtitleStyle = key
+                                    triggerHaptic()
+                                }
+                            )
+                        }
+                    }
+                }
+
+                // Bold Toggle
+                var boldRowFocused by remember { mutableStateOf(false) }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (boldRowFocused) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.05f))
+                        .border(
+                            width = if (boldRowFocused) 1.5.dp else 0.7.dp,
+                            color = if (boldRowFocused) Color.White else Color.White.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .onFocusChanged { boldRowFocused = it.isFocused }
+                        .clickable {
+                            AppPreferences.subtitleBold = !AppPreferences.subtitleBold
+                            triggerHaptic()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Chữ đậm (Bold)",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White
+                    )
+                    Switch(
+                        checked = AppPreferences.subtitleBold,
+                        onCheckedChange = {
+                            AppPreferences.subtitleBold = it
+                            triggerHaptic()
+                        },
+                        colors = SwitchDefaults.colors(checkedTrackColor = accentColor)
+                    )
+                }
+
+                // 3 Position Pills
+                Column(
+                    modifier = Modifier.padding(bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Vị trí hiển thị",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.88f)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        positionPresets.forEach { (key, label) ->
+                            Box(modifier = Modifier.weight(1f)) {
+                                val selected = AppPreferences.subtitlePosition == key
+                                var posFocused by remember { mutableStateOf(false) }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            when {
+                                                selected -> accentColor
+                                                posFocused -> Color.White.copy(alpha = 0.22f)
+                                                else -> Color.White.copy(alpha = 0.09f)
+                                            }
+                                        )
+                                        .border(
+                                            width = if (posFocused) 2.dp else 1.dp,
+                                            color = when {
+                                                posFocused -> Color.White
+                                                selected -> accentColor
+                                                else -> Color.White.copy(alpha = 0.16f)
+                                            },
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
+                                        .onFocusChanged { posFocused = it.isFocused }
+                                        .clickable {
+                                            AppPreferences.subtitlePosition = key
+                                            triggerHaptic()
+                                        }
+                                        .padding(vertical = 9.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (selected) onAccentColor else Color.White,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (selected || posFocused) FontWeight.SemiBold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1573,27 +1861,127 @@ fun ManiFlixPlayerScreen(
                     }
                 }
 
-                Column {
+                // Volume Boost > 100% (LoudnessEnhancer: 100%..300%, step 25%)
+                val boostPct = AppPreferences.volumeBoostPct
+                val isHighBoost = boostPct > 150
+                val boostAccent = if (isHighBoost) Color(0xFFF59E0B) else accentColor
+                val boostOnAccent = if (isHighBoost) Color(0xFF141008) else onAccentColor
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Tăng cường âm lượng", fontSize = 13.sp, color = Color.White.copy(alpha = 0.85f))
-                        Text("${(AppPreferences.comfortGain * 100).toInt()}%", fontSize = 13.sp, color = Color.White.copy(alpha = 0.65f))
+                        Text(
+                            text = "Khuếch đại âm lượng",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White.copy(alpha = 0.88f)
+                        )
+                        Text(
+                            text = "${boostPct}%",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = when {
+                                isHighBoost -> Color(0xFFF59E0B)
+                                boostPct > 100 -> accentColor
+                                else -> Color.White.copy(alpha = 0.72f)
+                            }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(100, 150, 200, 250, 300).forEach { pct ->
+                            val selected = boostPct == pct
+                            val pillAccent = if (pct > 150) Color(0xFFF59E0B) else accentColor
+                            val pillOnAccent = if (pct > 150) Color(0xFF141008) else onAccentColor
+                            var pillFocused by remember { mutableStateOf(false) }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        when {
+                                            selected -> pillAccent
+                                            pillFocused -> Color.White.copy(alpha = 0.22f)
+                                            else -> Color.White.copy(alpha = 0.09f)
+                                        }
+                                    )
+                                    .border(
+                                        width = if (pillFocused) 2.dp else 1.dp,
+                                        color = when {
+                                            pillFocused -> Color.White
+                                            selected -> pillAccent
+                                            else -> Color.White.copy(alpha = 0.16f)
+                                        },
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .onFocusChanged { pillFocused = it.isFocused }
+                                    .clickable {
+                                        engine.updateVolumeBoost(pct, showBanner = true)
+                                        triggerHaptic()
+                                    }
+                                    .padding(vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = "${pct}%",
+                                    color = if (selected) pillOnAccent else if (pct > 150) Color(0xFFFCD34D) else Color.White,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (selected || pillFocused) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                     Slider(
-                        value = AppPreferences.comfortGain,
+                        value = boostPct.toFloat(),
                         onValueChange = {
-                            AppPreferences.comfortGain = it
-                            engine.refreshAudioEffects()
+                            engine.updateVolumeBoost(it.roundToInt())
                         },
-                        valueRange = 0.5f..1.5f,
+                        valueRange = 100f..300f,
+                        steps = 7,
                         colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = accentColor,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+                            thumbColor = if (isHighBoost) Color(0xFFFBBF24) else Color.White,
+                            activeTrackColor = boostAccent,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.24f)
                         )
                     )
+                    if (isHighBoost) {
+                        Text(
+                            text = "Khuếch đại trên 150% giúp nghe rõ khi âm thanh gốc nhỏ; có thể rè nhẹ trên loa ngoài.",
+                            fontSize = 11.sp,
+                            color = Color(0xFFFBBF24).copy(alpha = 0.88f)
+                        )
+                    }
+                }
+
+                if (boostPct <= 100) {
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Âm lượng cơ bản", fontSize = 13.sp, color = Color.White.copy(alpha = 0.85f))
+                            Text("${(AppPreferences.comfortGain * 100).toInt()}%", fontSize = 13.sp, color = Color.White.copy(alpha = 0.65f))
+                        }
+                        Slider(
+                            value = AppPreferences.comfortGain,
+                            onValueChange = {
+                                AppPreferences.comfortGain = it
+                                engine.refreshAudioEffects()
+                            },
+                            valueRange = 0.5f..1.5f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color.White,
+                                activeTrackColor = boostOnAccent.let { accentColor },
+                                inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+                            )
+                        )
+                    }
                 }
 
                 HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
@@ -2118,6 +2506,50 @@ private fun markerSegmentColor(type: String?): Color = when (type) {
     "recap" -> Color(0xFFEC4899)
     "credit", "outro" -> Color(0xFFF59E0B)
     else -> Color(0xFF06B6D4)
+}
+
+@OptIn(UnstableApi::class)
+private fun applySubtitleAppearance(
+    view: PlayerView,
+    scale: Int,
+    colorHex: String,
+    style: String,
+    bold: Boolean,
+    position: String
+) {
+    val subView = view.subtitleView ?: return
+    subView.setApplyEmbeddedStyles(false)
+    subView.setApplyEmbeddedFontSizes(false)
+    subView.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * (scale.coerceIn(60, 200) / 100f))
+
+    val fgColor = runCatching { AndroidColor.parseColor(colorHex) }.getOrDefault(AndroidColor.WHITE)
+    val bgColor = when (style) {
+        "box55" -> 0x8C000000.toInt()
+        "box85" -> 0xD9000000.toInt()
+        else -> AndroidColor.TRANSPARENT
+    }
+    val edgeType = when (style) {
+        "outline" -> CaptionStyleCompat.EDGE_TYPE_OUTLINE
+        "shadow" -> CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
+        else -> CaptionStyleCompat.EDGE_TYPE_NONE
+    }
+    val typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+    subView.setStyle(
+        CaptionStyleCompat(
+            fgColor,
+            bgColor,
+            AndroidColor.TRANSPARENT,
+            edgeType,
+            AndroidColor.BLACK,
+            typeface
+        )
+    )
+    val bottomPadding = when (position) {
+        "low" -> 0.04f
+        "high" -> 0.16f
+        else -> 0.08f
+    }
+    subView.setBottomPaddingFraction(bottomPadding)
 }
 
 private fun openInExternalPlayer(context: Context, url: String, packageName: String?): Boolean {

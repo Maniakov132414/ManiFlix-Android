@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -240,97 +241,52 @@ fun DiscoverScreen(
         it.displayPosterUrl.ifBlank { it.displayThumbUrl }
     } ?: featuredHero.firstOrNull()?.displayPosterUrl
 
-    val screenWidthDp = (LocalContentWidthDp.current ?: LocalConfiguration.current.screenWidthDp)
+    val configuration = LocalConfiguration.current
+    val screenWidthDp = (LocalContentWidthDp.current ?: configuration.screenWidthDp)
+    val screenHeightDp = configuration.screenHeightDp
+    val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
     val isWideScreen = screenWidthDp >= 600
-    val heroHeight = if (isWideScreen) 344.dp else 296.dp
+    val isCompactHero = isLandscape || screenHeightDp < 540
+    val heroHeight = if (isCompactHero) {
+        (screenHeightDp * 0.56f).dp.coerceIn(220.dp, 280.dp)
+    } else if (isWideScreen) {
+        380.dp
+    } else {
+        348.dp
+    }
     val railCardWidth = if (isWideScreen) 138.dp else 120.dp
     val gridColumns = adaptiveGridColumns(screenWidthDp)
     val gridRows = remember(activeGridItems, gridColumns) {
         activeGridItems.chunked(gridColumns)
     }
+    val listState = rememberLazyListState()
+    val showHeroSection = featuredHero.isNotEmpty() && selectedCategory.apiSlug == null && !(errorMessage != null && heroMovies.isEmpty())
+    val surfaceElevated = ManiFlixColors.surfaceElevated()
+    val cardBorder = ManiFlixColors.cardBorder()
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(bgColor)
     ) {
-        AmbientArtworkBackground(
-            imageUrl = activeHeroUrl,
-            height = 380.dp
-        )
-
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = { scope.launch { loadCatalog(refreshing = true) } },
             modifier = Modifier.fillMaxSize()
         ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = bottomContentPadding),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                item(key = "top_header") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(start = 16.dp, end = 10.dp, top = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Trang chủ",
-                            fontSize = 30.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+                if (!showHeroSection && !isLoading) {
+                    item(key = "top_bar_spacer") {
+                        Spacer(
+                            modifier = Modifier
+                                .statusBarsPadding()
+                                .height(54.dp)
                         )
-
-                        IconButton(
-                            onClick = {
-                                triggerHaptic(haptic)
-                                AppState.showAuthSheet = true
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AccountCircle,
-                                contentDescription = "Tài khoản",
-                                tint = if (AppState.isLoggedIn) accent else textPrimary,
-                                modifier = Modifier.size(30.dp)
-                            )
-                        }
-                    }
-                }
-
-                item(key = "category_chips") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(DISCOVER_CATEGORIES, key = { it.label }) { cat ->
-                            val selected = selectedCategory.label == cat.label
-                            Box(
-                                modifier = appleGlassSurfaceModifier(
-                                    cornerRadius = 50.dp,
-                                    highlighted = selected
-                                )
-                                    .clickable {
-                                        triggerHaptic(haptic)
-                                        scope.launch { selectCategory(cat) }
-                                    }
-                                    .padding(horizontal = 15.dp, vertical = 8.dp)
-                            ) {
-                                Text(
-                                    text = cat.label,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (selected && ManiFlixColors.isLight()) accent else textPrimary,
-                                    maxLines = 1
-                                )
-                            }
-                        }
                     }
                 }
 
@@ -368,19 +324,23 @@ fun DiscoverScreen(
                         item(key = "hero_pager") {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 HorizontalPager(
                                     state = pagerState,
-                                    contentPadding = PaddingValues(horizontal = 16.dp),
-                                    pageSpacing = 12.dp,
+                                    contentPadding = PaddingValues(0.dp),
+                                    pageSpacing = 0.dp,
                                     modifier = Modifier.fillMaxWidth()
                                 ) { page ->
                                     val movie = featuredHero[page]
                                     HeroFeaturedCard(
                                         movie = movie,
                                         accent = accent,
+                                        bgColor = bgColor,
+                                        textPrimary = textPrimary,
+                                        textSecondary = textSecondary,
                                         height = heroHeight,
+                                        compact = isCompactHero,
                                         onClick = { onMovieClick(movie.slug, movie) }
                                     )
                                 }
@@ -395,7 +355,7 @@ fun DiscoverScreen(
                                             Box(
                                                 modifier = Modifier
                                                     .width(if (active) 18.dp else 6.dp)
-                                                    .height(6.dp)
+                                                    .height(5.dp)
                                                     .clip(CircleShape)
                                                     .background(
                                                         if (active) accent else textSecondary.copy(alpha = 0.35f)
@@ -414,10 +374,14 @@ fun DiscoverScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
                                     .height(heroHeight)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(ManiFlixColors.surfaceElevated())
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0.0f to surfaceElevated,
+                                            0.75f to surfaceElevated.copy(alpha = 0.6f),
+                                            1.0f to bgColor
+                                        )
+                                    )
                             )
                         }
                     }
@@ -562,6 +526,92 @@ fun DiscoverScreen(
                 }
             }
         }
+
+        // Slim transparent Editorial Noir top header: Kinetic Slash badge + scrollable pill chips + profile button
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to bgColor.copy(alpha = 0.88f),
+                        0.68f to bgColor.copy(alpha = 0.50f),
+                        1.0f to Color.Transparent
+                    )
+                )
+                .statusBarsPadding()
+                .padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            KineticSlashBadge(
+                size = 30.dp,
+                modifier = Modifier.clickable {
+                    triggerHaptic(haptic)
+                    scope.launch {
+                        if (selectedCategory.apiSlug != null) {
+                            selectCategory(DISCOVER_CATEGORIES.first())
+                        }
+                        listState.animateScrollToItem(0)
+                    }
+                }
+            )
+
+            LazyRow(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items(DISCOVER_CATEGORIES, key = { it.label }) { cat ->
+                    val selected = selectedCategory.label == cat.label
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(
+                                if (selected) accent else surfaceElevated.copy(alpha = 0.84f)
+                            )
+                            .border(
+                                width = 0.75.dp,
+                                color = if (selected) accent else cardBorder,
+                                shape = CircleShape
+                            )
+                            .clickable {
+                                triggerHaptic(haptic)
+                                scope.launch { selectCategory(cat) }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = cat.label,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) ManiFlixColors.onAccent() else textPrimary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            IconButton(
+                onClick = {
+                    triggerHaptic(haptic)
+                    AppState.showAuthSheet = true
+                },
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(surfaceElevated.copy(alpha = 0.84f))
+                    .border(0.75.dp, cardBorder, CircleShape)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AccountCircle,
+                    contentDescription = "Tài khoản",
+                    tint = if (AppState.isLoggedIn) accent else textPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
     }
 }
 
@@ -570,29 +620,25 @@ fun DiscoverScreen(
 private fun HeroFeaturedCard(
     movie: MovieItem,
     accent: Color,
-    height: Dp = 296.dp,
+    bgColor: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    height: Dp = 348.dp,
+    compact: Boolean = false,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     var menuExpanded by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(22.dp)
     val isFav = AppState.isFavorite(movie.slug)
-    val heroRim = Brush.linearGradient(
-        colors = listOf(
-            Color.White.copy(alpha = 0.36f),
-            accent.copy(alpha = 0.30f),
-            Color.White.copy(alpha = 0.10f)
-        )
-    )
+    val surfaceElevated = ManiFlixColors.surfaceElevated()
+    val borderColor = ManiFlixColors.cardBorder()
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(height)
-            .clip(shape)
-            .border(1.dp, heroRim, shape)
             .combinedClickable(
                 onClick = {
                     triggerHaptic(haptic)
@@ -617,14 +663,29 @@ private fun HeroFeaturedCard(
             modifier = Modifier.fillMaxSize()
         )
 
+        // Top seamless blend into bgColor behind slim top bar
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.36f to Color.Black.copy(alpha = 0.28f),
-                        1.0f to Color.Black.copy(alpha = 0.93f)
+                        0.0f to bgColor.copy(alpha = 0.78f),
+                        0.20f to bgColor.copy(alpha = 0.22f),
+                        0.36f to Color.Transparent
+                    )
+                )
+        )
+
+        // Bottom seamless blend into bgColor
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.34f to Color.Transparent,
+                        0.66f to bgColor.copy(alpha = 0.68f),
+                        0.88f to bgColor.copy(alpha = 0.94f),
+                        1.0f to bgColor
                     )
                 )
         )
@@ -633,8 +694,8 @@ private fun HeroFeaturedCard(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+                .padding(horizontal = 16.dp, vertical = if (compact) 10.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -646,13 +707,10 @@ private fun HeroFeaturedCard(
                         text = if (is4k) "4K Ultra HD" else q,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (is4k) Color(0xFF090D16) else Color.White,
+                        color = if (is4k) Color(0xFF090D16) else ManiFlixColors.onAccent(),
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(
-                                if (is4k) Brush.horizontalGradient(listOf(Color(0xFFFBBF24), Color(0xFFD97706)))
-                                else Brush.horizontalGradient(listOf(accent.copy(alpha = 0.92f), accent.copy(alpha = 0.78f)))
-                            )
+                            .background(if (is4k) Color(0xFFFBBF24) else accent)
                             .padding(horizontal = 9.dp, vertical = 3.dp)
                     )
                 }
@@ -661,11 +719,11 @@ private fun HeroFeaturedCard(
                         text = lang,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF6EE7B7),
+                        color = textPrimary,
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(Color(0xFF10B981).copy(alpha = 0.22f))
-                            .border(0.6.dp, Color(0xFF34D399).copy(alpha = 0.45f), CircleShape)
+                            .background(surfaceElevated.copy(alpha = 0.84f))
+                            .border(0.6.dp, borderColor, CircleShape)
                             .padding(horizontal = 9.dp, vertical = 3.dp)
                     )
                 }
@@ -674,11 +732,11 @@ private fun HeroFeaturedCard(
                         text = "${movie.year}",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFE2E8F0),
+                        color = textSecondary,
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.14f))
-                            .border(0.6.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                            .background(surfaceElevated.copy(alpha = 0.84f))
+                            .border(0.6.dp, borderColor, CircleShape)
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
@@ -687,24 +745,27 @@ private fun HeroFeaturedCard(
             val uiLang = AppPreferences.uiLanguage
             Text(
                 text = movie.localizedPrimaryTitle(uiLang),
-                fontSize = 20.sp,
+                fontSize = if (compact) 18.sp else 21.sp,
+                lineHeight = if (compact) 22.sp else 26.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
-                maxLines = 2,
+                color = textPrimary,
+                maxLines = if (compact) 1 else 2,
                 overflow = TextOverflow.Ellipsis
             )
 
-            movie.localizedSecondaryTitle(uiLang).takeIf { it.isNotBlank() }?.let { origin ->
-                Text(
-                    text = origin,
-                    fontSize = 12.sp,
-                    color = Color(0xFFB8B8C0),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            if (!compact) {
+                movie.localizedSecondaryTitle(uiLang).takeIf { it.isNotBlank() }?.let { origin ->
+                    Text(
+                        text = origin,
+                        fontSize = 12.sp,
+                        color = textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(1.dp))
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(9.dp),
@@ -714,12 +775,11 @@ private fun HeroFeaturedCard(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(accent)
-                        .border(0.7.dp, Color.White.copy(alpha = 0.30f), CircleShape)
                         .clickable {
                             triggerHaptic(haptic)
                             scope.launch { AppState.quickWatch(context, movie.slug) }
                         }
-                        .padding(horizontal = 16.dp, vertical = 8.5.dp),
+                        .padding(horizontal = 16.dp, vertical = if (compact) 7.5.dp else 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
@@ -741,27 +801,27 @@ private fun HeroFeaturedCard(
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.16f))
-                        .border(0.7.dp, Color.White.copy(alpha = 0.30f), CircleShape)
+                        .background(surfaceElevated.copy(alpha = 0.88f))
+                        .border(0.75.dp, borderColor, CircleShape)
                         .clickable {
                             triggerHaptic(haptic)
                             scope.launch { AppState.toggleFavoriteItem(movie) }
                         }
-                        .padding(horizontal = 14.dp, vertical = 8.5.dp),
+                        .padding(horizontal = 14.dp, vertical = if (compact) 7.5.dp else 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
                         imageVector = if (isFav) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkAdd,
                         contentDescription = null,
-                        tint = if (isFav) accent else Color.White,
+                        tint = if (isFav) accent else textPrimary,
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
                         text = if (isFav) "Đã lưu" else "Tủ phim",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,
-                        color = Color.White,
+                        color = textPrimary,
                         maxLines = 1
                     )
                 }
