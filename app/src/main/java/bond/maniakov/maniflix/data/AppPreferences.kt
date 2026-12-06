@@ -193,6 +193,7 @@ object AppPreferences {
     private const val KEY_SUBTITLE_STYLE = "pref.subtitleStyle"
     private const val KEY_SUBTITLE_BOLD = "pref.subtitleBold"
     private const val KEY_SUBTITLE_POSITION = "pref.subtitlePosition"
+    private const val KEY_SUBTITLE_FONT_KEY = "pref.subtitleFontKey"
     private const val KEY_AUTO_PIP = "pref.autoPiP"
     private const val KEY_AUTO_ROTATE = "pref.autoRotateLandscape"
     private const val KEY_AUTO_CUT_ADS = "pref.autoCutAds"
@@ -420,6 +421,15 @@ object AppPreferences {
             prefs?.edit()?.putString(KEY_SUBTITLE_POSITION, normalized)?.apply()
         }
 
+    private var _subtitleFontKey by mutableStateOf("")
+    var subtitleFontKey: String
+        get() = _subtitleFontKey
+        set(value) {
+            val trimmed = value.trim()
+            _subtitleFontKey = trimmed
+            prefs?.edit()?.putString(KEY_SUBTITLE_FONT_KEY, trimmed)?.apply()
+        }
+
     private var _autoPiP by mutableStateOf(true)
     var autoPiP: Boolean
         get() = _autoPiP
@@ -592,6 +602,7 @@ object AppPreferences {
         _subtitleStyle = normalizeSubtitleStyle(sp.getString(KEY_SUBTITLE_STYLE, "outline"))
         _subtitleBold = sp.getBoolean(KEY_SUBTITLE_BOLD, true)
         _subtitlePosition = normalizeSubtitlePosition(sp.getString(KEY_SUBTITLE_POSITION, "mid"))
+        _subtitleFontKey = sp.getString(KEY_SUBTITLE_FONT_KEY, "")?.trim().orEmpty()
 
         _autoPiP = sp.getBoolean(KEY_AUTO_PIP, true)
         _autoRotateLandscape = sp.getBoolean(KEY_AUTO_ROTATE, false)
@@ -684,17 +695,43 @@ object AppPreferences {
         return 0.2126f * r + 0.7152f * g + 0.0722f * b
     }
 
+    val SUBTITLE_COLOR_PRESETS: List<Pair<String, String>> = listOf(
+        "#FFFFFF" to "Trắng",
+        "#F8FAFC" to "Trắng sáng",
+        "#FEF08A" to "Vàng nhạt",
+        "#FFE066" to "Vàng",
+        "#FBBF24" to "Hổ phách",
+        "#FB923C" to "Cam",
+        "#F87171" to "Đỏ san hô",
+        "#FDA4AF" to "Hồng phấn",
+        "#F472B6" to "Hồng",
+        "#E879F9" to "Tím hồng",
+        "#C084FC" to "Tím nhạt",
+        "#A78BFA" to "Oải hương",
+        "#7DD3FC" to "Xanh trời",
+        "#60A5FA" to "Xanh dương",
+        "#34D399" to "Xanh ngọc",
+        "#A3E635" to "Xanh chanh",
+        "#CBD5E1" to "Bạc",
+        "#94A3B8" to "Xám xanh"
+    )
+
+    private val HEX_COLOR_REGEX = Regex("^#[0-9A-F]{6}$")
+
     fun resetSubtitleStyle() {
         subtitleScale = 100
         subtitleColorHex = "#FFFFFF"
         subtitleStyle = "outline"
         subtitleBold = true
         subtitlePosition = "mid"
+        subtitleFontKey = ""
     }
 
-    private fun normalizeSubtitleColor(raw: String?): String {
-        val upper = raw?.trim()?.uppercase().orEmpty()
-        return if (upper in setOf("#FFFFFF", "#FFE066", "#7DD3FC", "#CBD5E1", "#FDA4AF")) upper else "#FFFFFF"
+    fun normalizeSubtitleColor(raw: String?): String {
+        val trimmed = raw?.trim().orEmpty()
+        val withHash = if (trimmed.startsWith("#")) trimmed else "#$trimmed"
+        val upper = withHash.uppercase()
+        return if (HEX_COLOR_REGEX.matches(upper)) upper else "#FFFFFF"
     }
 
     private fun normalizeSubtitleStyle(raw: String?): String {

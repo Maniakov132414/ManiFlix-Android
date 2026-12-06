@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import bond.maniakov.maniflix.data.AppPreferences
 import bond.maniakov.maniflix.data.AppState
+import bond.maniakov.maniflix.data.CustomFontManager
 import bond.maniakov.maniflix.data.UpdateManager
 import bond.maniakov.maniflix.model.MovieItem
 import bond.maniakov.maniflix.player.ManiFlixPlayerScreen
@@ -113,6 +114,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         AppPreferences.init(applicationContext)
+        CustomFontManager.init(applicationContext)
         AppState.init(applicationContext)
         AppState.onLaunchInternalPlayer = { ctx, movie, servers, serverIdx, episodeIdx, resumeSec ->
             PlayerSessionHolder.open(ctx, movie, servers, serverIdx, episodeIdx, resumeSec)

@@ -67,7 +67,7 @@ object ManiFlixApi {
     private const val READ_TIMEOUT_SEC = 18L
     private const val WRITE_TIMEOUT_SEC = 18L
     private const val DISK_CACHE_BYTES = 64L * 1024L * 1024L
-    private const val USER_AGENT = "ManiFlix-Android/3.2.0"
+    private const val USER_AGENT = "ManiFlix-Android/3.2.1"
 
     private const val CF_PING_URL = "https://speed.cloudflare.com/__down?bytes=0"
     private const val CF_DOWN_5MB_URL = "https://speed.cloudflare.com/__down?bytes=5000000"
@@ -294,11 +294,40 @@ object ManiFlixApi {
         (totalUploaded * 8.0) / dtSec / 1_000_000.0
     }
 
+    fun isDirectApiStreamUrl(rawM3u8: String): Boolean {
+        val trimmed = rawM3u8.trim()
+        return trimmed.contains("/api/hls-master/") ||
+            trimmed.contains("/api/ani-master/") ||
+            trimmed.contains("/api/hls-src/") ||
+            trimmed.contains("/api/clean-m3u8")
+    }
+
+    private fun hasQueryParam(url: String, key: String): Boolean {
+        return Regex("([?&])${Regex.escape(key)}=").containsMatchIn(url)
+    }
+
     fun cleanM3u8Url(rawM3u8: String, extraParams: Map<String, String> = emptyMap()): String {
         val trimmed = rawM3u8.trim()
         if (trimmed.isEmpty()) return ""
-        val encoded = URLEncoder.encode(trimmed, "UTF-8")
         val sub = URLEncoder.encode(AppPreferences.defaultSubtitleLang, "UTF-8")
+        if (isDirectApiStreamUrl(trimmed)) {
+            val base = if (trimmed.startsWith("/")) "${AppPreferences.BASE_URL}$trimmed" else trimmed
+            val sb = StringBuilder(base)
+            var sep = if (base.contains("?")) "&" else "?"
+            if (!hasQueryParam(base, "sub")) {
+                sb.append(sep).append("sub=").append(sub)
+                sep = "&"
+            }
+            for ((k, v) in extraParams) {
+                if (!hasQueryParam(base, k)) {
+                    sb.append(sep).append(URLEncoder.encode(k, "UTF-8"))
+                        .append("=").append(URLEncoder.encode(v, "UTF-8"))
+                    sep = "&"
+                }
+            }
+            return sb.toString()
+        }
+        val encoded = URLEncoder.encode(trimmed, "UTF-8")
         val sb = StringBuilder("${AppPreferences.BASE_URL}/api/clean-m3u8?url=$encoded&sub=$sub")
         for ((k, v) in extraParams) {
             sb.append("&").append(URLEncoder.encode(k, "UTF-8")).append("=").append(URLEncoder.encode(v, "UTF-8"))

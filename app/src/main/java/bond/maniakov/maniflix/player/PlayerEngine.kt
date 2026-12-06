@@ -225,7 +225,7 @@ class PlayerEngine(
         .setAllowChunklessPreparation(true)
 
     private val fastLoadControl = DefaultLoadControl.Builder()
-        .setBufferDurationsMs(15_000, 45_000, 500, 1_000)
+        .setBufferDurationsMs(15_000, 45_000, 1_200, 2_500)
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
 
@@ -454,11 +454,12 @@ class PlayerEngine(
             return
         }
 
+        val isDirectApi = ManiFlixApi.isDirectApiStreamUrl(rawM3u8)
         val isVsmov = rawM3u8.contains("#vsmov.m3u8")
         val resolvedUrl = if (useClean) {
             currentSourceLabel = "Chuẩn"
             ManiFlixApi.cleanM3u8Url(rawM3u8)
-        } else if (isVsmov) {
+        } else if (isVsmov || isDirectApi) {
             currentSourceLabel = "Dự phòng (Proxy)"
             ManiFlixApi.cleanM3u8Url(rawM3u8, mapOf("ap" to "1"))
         } else {
@@ -525,10 +526,17 @@ class PlayerEngine(
     private fun tryFailoverStream(ep: EpisodeItem, reason: String) {
         triedServerIndices.add(serverIndex)
         val rawM3u8 = ep.linkM3u8.trim()
-        if (!didFailoverThisEpisode && !rawM3u8.contains("/api/")) {
+        val isDirectApi = ManiFlixApi.isDirectApiStreamUrl(rawM3u8)
+        if (!didFailoverThisEpisode && (!rawM3u8.contains("/api/") || isDirectApi)) {
             didFailoverThisEpisode = true
             usingCleanSource = !usingCleanSource
-            showToast(if (usingCleanSource) "Đổi sang nguồn lọc quảng cáo" else "Đổi sang nguồn gốc")
+            showToast(
+                when {
+                    isDirectApi -> "Đổi sang nguồn dự phòng"
+                    usingCleanSource -> "Đổi sang nguồn lọc quảng cáo"
+                    else -> "Đổi sang nguồn gốc"
+                }
+            )
             startPlaybackStream(ep, useClean = usingCleanSource)
             return
         }

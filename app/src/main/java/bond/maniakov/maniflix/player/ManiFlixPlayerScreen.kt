@@ -12,6 +12,8 @@ import android.os.Build
 import android.view.KeyEvent as AndroidKeyEvent
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -68,8 +70,10 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -79,6 +83,7 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -92,6 +97,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -105,6 +112,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -121,6 +129,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -134,6 +145,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -153,6 +166,7 @@ import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import bond.maniakov.maniflix.usesTvLayout
 import bond.maniakov.maniflix.data.AppPreferences
+import bond.maniakov.maniflix.data.CustomFontManager
 import bond.maniakov.maniflix.data.ExternalPlayerOption
 import bond.maniakov.maniflix.data.SoundProfileMode
 import bond.maniakov.maniflix.ui.theme.ManiFlixColors
@@ -186,6 +200,10 @@ fun ManiFlixPlayerScreen(
     var showAudioDrawer by remember { mutableStateOf(false) }
     var showSubtitleDrawer by remember { mutableStateOf(false) }
     var showAspectSheet by remember { mutableStateOf(false) }
+    var showCustomHexDialog by remember { mutableStateOf(false) }
+    var showFontImportDialog by remember { mutableStateOf(false) }
+    var fontImportBusy by remember { mutableStateOf(false) }
+    var fontImportError by remember { mutableStateOf<String?>(null) }
 
     var isLongPressBoosting by remember { mutableStateOf(false) }
     var seekPulseText by remember { mutableStateOf<String?>(null) }
@@ -211,6 +229,26 @@ fun ManiFlixPlayerScreen(
     fun triggerHaptic(type: HapticFeedbackType = HapticFeedbackType.TextHandleMove) {
         if (AppPreferences.hapticsEnabled) {
             haptics.performHapticFeedback(type)
+        }
+    }
+
+    val fontFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        fontImportBusy = true
+        fontImportError = null
+        scope.launch {
+            val result = CustomFontManager.importFromUri(context, uri)
+            fontImportBusy = false
+            result.onSuccess { entry ->
+                showFontImportDialog = false
+                engine.showToast("Đã chọn font: ${entry.name}")
+                triggerHaptic()
+            }.onFailure { err ->
+                fontImportError = err.message ?: "Không thể nhập tệp font này."
+                showFontImportDialog = true
+            }
         }
     }
 
@@ -488,6 +526,10 @@ fun ManiFlixPlayerScreen(
             val subStyle = AppPreferences.subtitleStyle
             val subBold = AppPreferences.subtitleBold
             val subPosition = AppPreferences.subtitlePosition
+            val subFontKey = AppPreferences.subtitleFontKey
+            val subTypeface = remember(subFontKey, subBold, CustomFontManager.customFonts.size) {
+                CustomFontManager.resolveAndroidTypeface(context, subFontKey, subBold)
+            }
 
             AndroidView(
                 modifier = videoModifier,
@@ -498,7 +540,7 @@ fun ManiFlixPlayerScreen(
                         setShutterBackgroundColor(AndroidColor.BLACK)
                         player = engine.exoPlayer
                         this.resizeMode = resizeMode
-                        applySubtitleAppearance(this, subScale, subColorHex, subStyle, subBold, subPosition)
+                        applySubtitleAppearance(this, subScale, subColorHex, subStyle, subPosition, subTypeface)
                     }
                 },
                 update = { view ->
@@ -508,7 +550,7 @@ fun ManiFlixPlayerScreen(
                     if (view.resizeMode != resizeMode) {
                         view.resizeMode = resizeMode
                     }
-                    applySubtitleAppearance(view, subScale, subColorHex, subStyle, subBold, subPosition)
+                    applySubtitleAppearance(view, subScale, subColorHex, subStyle, subPosition, subTypeface)
                 }
             )
         }
@@ -1329,15 +1371,7 @@ fun ManiFlixPlayerScreen(
     // Subtitle Modal Sheet (Tracks + Full Appearance Customization for Touch & TV D-pad)
     if (showSubtitleDrawer) {
         val subSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val colorPresets = remember {
-            listOf(
-                "#FFFFFF" to "Trắng",
-                "#FFE066" to "Vàng",
-                "#7DD3FC" to "Xanh",
-                "#CBD5E1" to "Bạc",
-                "#FDA4AF" to "Hồng"
-            )
-        }
+        val colorRows = remember { AppPreferences.SUBTITLE_COLOR_PRESETS.chunked(6) }
         val stylePresets = remember {
             listOf(
                 "outline" to "Viền đen",
@@ -1353,6 +1387,29 @@ fun ManiFlixPlayerScreen(
                 "high" to "Cao"
             )
         }
+        val previewTypeface = remember(
+            AppPreferences.subtitleFontKey,
+            AppPreferences.subtitleBold,
+            CustomFontManager.customFonts.size
+        ) {
+            CustomFontManager.resolveAndroidTypeface(
+                context,
+                AppPreferences.subtitleFontKey,
+                AppPreferences.subtitleBold
+            )
+        }
+        val previewFontFamily = remember(previewTypeface) { FontFamily(previewTypeface) }
+        val previewColorInt = remember(AppPreferences.subtitleColorHex) {
+            runCatching { AndroidColor.parseColor(AppPreferences.subtitleColorHex) }
+                .getOrDefault(AndroidColor.WHITE)
+        }
+        val previewTextColor = Color(previewColorInt)
+        val previewBgColor = when (AppPreferences.subtitleStyle) {
+            "box55" -> Color(0x8C000000)
+            "box85" -> Color(0xD9000000)
+            else -> Color.Transparent
+        }
+        val previewFontSize = (14.5f * (AppPreferences.subtitleScale / 100f).coerceIn(0.75f, 1.45f)).sp
 
         ModalBottomSheet(
             onDismissRequest = { showSubtitleDrawer = false },
@@ -1396,6 +1453,63 @@ fun ManiFlixPlayerScreen(
                             accentColor = accentColor,
                             onAccentColor = onAccentColor,
                             onClick = { showSubtitleDrawer = false }
+                        )
+                    }
+                }
+
+                // Live Subtitle Preview
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF1A1C24), Color(0xFF101116))
+                            )
+                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(previewBgColor)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val previewSample = "Xin chào, đây là phụ đề mẫu • Subtitle Preview"
+                        if (AppPreferences.subtitleStyle == "outline") {
+                            Text(
+                                text = previewSample,
+                                color = Color.Black,
+                                fontSize = previewFontSize,
+                                fontFamily = previewFontFamily,
+                                fontWeight = if (AppPreferences.subtitleBold) FontWeight.Bold else FontWeight.Normal,
+                                textAlign = TextAlign.Center,
+                                style = TextStyle(
+                                    drawStyle = Stroke(width = 4f, join = StrokeJoin.Round)
+                                )
+                            )
+                        }
+                        Text(
+                            text = previewSample,
+                            color = previewTextColor,
+                            fontSize = previewFontSize,
+                            fontFamily = previewFontFamily,
+                            fontWeight = if (AppPreferences.subtitleBold) FontWeight.Bold else FontWeight.Normal,
+                            textAlign = TextAlign.Center,
+                            style = if (AppPreferences.subtitleStyle == "shadow") {
+                                TextStyle(
+                                    shadow = Shadow(
+                                        color = Color.Black.copy(alpha = 0.9f),
+                                        offset = Offset(2f, 2f),
+                                        blurRadius = 4f
+                                    )
+                                )
+                            } else {
+                                TextStyle.Default
+                            }
                         )
                     }
                 }
@@ -1503,56 +1617,248 @@ fun ManiFlixPlayerScreen(
                     }
                 }
 
-                // 5 Color Swatches
+                // 18 Color Swatches (6-column grid) + Custom #RRGGBB Hex Picker
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Màu chữ",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color.White.copy(alpha = 0.88f)
-                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        colorPresets.forEach { (hex, label) ->
-                            val selected = AppPreferences.subtitleColorHex.equals(hex, ignoreCase = true)
-                            val swatchColor = Color(AndroidColor.parseColor(hex))
-                            var isFocused by remember { mutableStateOf(false) }
+                        Text(
+                            text = "Màu chữ",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White.copy(alpha = 0.88f)
+                        )
+                        var hexBtnFocused by remember { mutableStateOf(false) }
+                        val isCustomColor = AppPreferences.SUBTITLE_COLOR_PRESETS.none {
+                            it.first.equals(AppPreferences.subtitleColorHex, ignoreCase = true)
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    when {
+                                        isCustomColor -> accentColor.copy(alpha = 0.22f)
+                                        hexBtnFocused -> Color.White.copy(alpha = 0.22f)
+                                        else -> Color.White.copy(alpha = 0.09f)
+                                    }
+                                )
+                                .border(
+                                    width = if (hexBtnFocused) 2.dp else 1.dp,
+                                    color = when {
+                                        hexBtnFocused -> Color.White
+                                        isCustomColor -> accentColor
+                                        else -> Color.White.copy(alpha = 0.16f)
+                                    },
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .onFocusChanged { hexBtnFocused = it.isFocused }
+                                .clickable {
+                                    showCustomHexDialog = true
+                                    triggerHaptic()
+                                }
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
+                        ) {
                             Box(
-                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(12.dp)
                                     .clip(CircleShape)
-                                    .background(swatchColor)
-                                    .border(
-                                        width = when {
-                                            isFocused -> 2.5.dp
-                                            selected -> 2.dp
-                                            else -> 1.dp
-                                        },
-                                        color = when {
-                                            isFocused -> Color.White
+                                    .background(previewTextColor)
+                                    .border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape)
+                            )
+                            Text(
+                                text = AppPreferences.subtitleColorHex,
+                                fontSize = 11.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.Palette,
+                                contentDescription = "Chọn mã màu HEX",
+                                tint = accentColor,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        colorRows.forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                rowItems.forEach { (hex, label) ->
+                                    val selected = AppPreferences.subtitleColorHex.equals(hex, ignoreCase = true)
+                                    val colorInt = remember(hex) { AndroidColor.parseColor(hex) }
+                                    val swatchColor = Color(colorInt)
+                                    val checkTint = if (AppPreferences.colorLuminance(colorInt.toLong() or 0xFF000000L) > 0.52f) {
+                                        Color(0xFF111216)
+                                    } else {
+                                        Color.White
+                                    }
+                                    var isFocused by remember { mutableStateOf(false) }
+                                    Box(
+                                        modifier = Modifier.weight(1f),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .background(swatchColor)
+                                                .border(
+                                                    width = when {
+                                                        isFocused -> 2.5.dp
+                                                        selected -> 2.dp
+                                                        else -> 1.dp
+                                                    },
+                                                    color = when {
+                                                        isFocused -> Color.White
+                                                        selected -> accentColor
+                                                        else -> Color.White.copy(alpha = 0.25f)
+                                                    },
+                                                    shape = CircleShape
+                                                )
+                                                .onFocusChanged { isFocused = it.isFocused }
+                                                .clickable {
+                                                    AppPreferences.subtitleColorHex = hex
+                                                    triggerHaptic()
+                                                }
+                                        ) {
+                                            if (selected) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = label,
+                                                    tint = checkTint,
+                                                    modifier = Modifier.size(17.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                repeat(6 - rowItems.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Font Selector + 2-Option Custom Font Import (URL & File)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Phông chữ phụ đề",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White.copy(alpha = 0.88f)
+                        )
+                        var linkBtnFocused by remember { mutableStateOf(false) }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (linkBtnFocused) Color.White.copy(alpha = 0.22f)
+                                    else Color.White.copy(alpha = 0.10f)
+                                )
+                                .border(
+                                    width = if (linkBtnFocused) 2.dp else 1.dp,
+                                    color = if (linkBtnFocused) Color.White else Color.White.copy(alpha = 0.18f),
+                                    shape = CircleShape
+                                )
+                                .onFocusChanged { linkBtnFocused = it.isFocused }
+                                .clickable {
+                                    fontImportError = null
+                                    showFontImportDialog = true
+                                    triggerHaptic()
+                                }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Link,
+                                contentDescription = "Nhập font từ liên kết hoặc tệp",
+                                tint = accentColor,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CustomFontManager.BUILTIN_FONTS.forEach { preset ->
+                            AspectFocusablePill(
+                                label = preset.label,
+                                selected = AppPreferences.subtitleFontKey == preset.key,
+                                accentColor = accentColor,
+                                onAccentColor = onAccentColor,
+                                onClick = {
+                                    AppPreferences.subtitleFontKey = preset.key
+                                    triggerHaptic()
+                                }
+                            )
+                        }
+                        CustomFontManager.customFonts.forEach { custom ->
+                            val selected = AppPreferences.subtitleFontKey == custom.id
+                            var pillFocused by remember { mutableStateOf(false) }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        when {
                                             selected -> accentColor
-                                            else -> Color.White.copy(alpha = 0.25f)
-                                        },
-                                        shape = CircleShape
+                                            pillFocused -> Color.White.copy(alpha = 0.22f)
+                                            else -> Color.White.copy(alpha = 0.09f)
+                                        }
                                     )
-                                    .onFocusChanged { isFocused = it.isFocused }
+                                    .border(
+                                        width = if (pillFocused) 2.dp else 1.dp,
+                                        color = when {
+                                            pillFocused -> Color.White
+                                            selected -> accentColor
+                                            else -> Color.White.copy(alpha = 0.16f)
+                                        },
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .onFocusChanged { pillFocused = it.isFocused }
                                     .clickable {
-                                        AppPreferences.subtitleColorHex = hex
+                                        AppPreferences.subtitleFontKey = custom.id
                                         triggerHaptic()
                                     }
+                                    .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
                             ) {
-                                if (selected) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = label,
-                                        tint = Color(0xFF111216),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
+                                Text(
+                                    text = custom.name,
+                                    color = if (selected) onAccentColor else Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected || pillFocused) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Xoá font ${custom.name}",
+                                    tint = if (selected) onAccentColor.copy(alpha = 0.82f) else Color.White.copy(alpha = 0.65f),
+                                    modifier = Modifier
+                                        .size(15.dp)
+                                        .clickable {
+                                            CustomFontManager.removeCustomFont(context, custom.id)
+                                            engine.showToast("Đã xoá font ${custom.name}")
+                                            triggerHaptic()
+                                        }
+                                )
                             }
                         }
                     }
@@ -1683,6 +1989,55 @@ fun ManiFlixPlayerScreen(
                 }
             }
         }
+    }
+
+    // Custom #RRGGBB Hex Color Picker Dialog
+    if (showCustomHexDialog) {
+        SubtitleHexColorDialog(
+            initialHex = AppPreferences.subtitleColorHex,
+            accentColor = accentColor,
+            onAccentColor = onAccentColor,
+            onDismiss = { showCustomHexDialog = false },
+            onApply = { chosenHex ->
+                AppPreferences.subtitleColorHex = chosenHex
+                showCustomHexDialog = false
+                triggerHaptic()
+            }
+        )
+    }
+
+    // 2-Option Custom Font Import Dialog (URL & File)
+    if (showFontImportDialog) {
+        SubtitleFontImportDialog(
+            accentColor = accentColor,
+            onAccentColor = onAccentColor,
+            isBusy = fontImportBusy,
+            errorText = fontImportError,
+            onDismiss = {
+                if (!fontImportBusy) {
+                    showFontImportDialog = false
+                }
+            },
+            onImportUrl = { rawUrl ->
+                fontImportBusy = true
+                fontImportError = null
+                scope.launch {
+                    val result = CustomFontManager.importFromUrl(context, rawUrl)
+                    fontImportBusy = false
+                    result.onSuccess { entry ->
+                        showFontImportDialog = false
+                        engine.showToast("Đã thêm font: ${entry.name}")
+                        triggerHaptic()
+                    }.onFailure { err ->
+                        fontImportError = err.message ?: "Không thể tải font từ liên kết này."
+                    }
+                }
+            },
+            onPickFile = {
+                fontImportError = null
+                fontFileLauncher.launch(arrayOf("*/*"))
+            }
+        )
     }
 
     // Episode & Server Modal Sheet
@@ -2507,8 +2862,8 @@ private fun applySubtitleAppearance(
     scale: Int,
     colorHex: String,
     style: String,
-    bold: Boolean,
-    position: String
+    position: String,
+    typeface: Typeface
 ) {
     val subView = view.subtitleView ?: return
     subView.setApplyEmbeddedStyles(false)
@@ -2526,7 +2881,6 @@ private fun applySubtitleAppearance(
         "shadow" -> CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
         else -> CaptionStyleCompat.EDGE_TYPE_NONE
     }
-    val typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
     subView.setStyle(
         CaptionStyleCompat(
             fgColor,
@@ -2543,6 +2897,366 @@ private fun applySubtitleAppearance(
         else -> 0.08f
     }
     subView.setBottomPaddingFraction(bottomPadding)
+}
+
+@Composable
+private fun SubtitleHexColorDialog(
+    initialHex: String,
+    accentColor: Color,
+    onAccentColor: Color,
+    onDismiss: () -> Unit,
+    onApply: (String) -> Unit
+) {
+    val initialColorInt = remember(initialHex) {
+        runCatching { AndroidColor.parseColor(initialHex) }.getOrDefault(AndroidColor.WHITE)
+    }
+    var red by remember { mutableIntStateOf(AndroidColor.red(initialColorInt)) }
+    var green by remember { mutableIntStateOf(AndroidColor.green(initialColorInt)) }
+    var blue by remember { mutableIntStateOf(AndroidColor.blue(initialColorInt)) }
+    var hexInput by remember {
+        mutableStateOf(String.format(Locale.US, "#%02X%02X%02X", red, green, blue))
+    }
+
+    val cleanedHex = remember(hexInput) {
+        val t = hexInput.trim().uppercase()
+        if (t.startsWith("#")) t else "#$t"
+    }
+    val isValidHex = remember(cleanedHex) {
+        Regex("^#[0-9A-F]{6}$").matches(cleanedHex)
+    }
+    val previewColor = Color(red, green, blue)
+
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color(0xFF18181D))
+                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Tuỳ chỉnh màu chữ (#RRGGBB)",
+                color = Color.White,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF0E0F14))
+                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(previewColor)
+                        .border(1.5.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+                )
+                Text(
+                    text = "Mẫu phụ đề màu tuỳ chỉnh",
+                    color = previewColor,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            OutlinedTextField(
+                value = hexInput,
+                onValueChange = { next ->
+                    val filtered = next.uppercase().filter { it == '#' || it in '0'..'9' || it in 'A'..'F' }.take(7)
+                    hexInput = filtered
+                    val normalized = if (filtered.startsWith("#")) filtered else "#$filtered"
+                    if (Regex("^#[0-9A-F]{6}$").matches(normalized)) {
+                        runCatching { AndroidColor.parseColor(normalized) }.getOrNull()?.let { c ->
+                            red = AndroidColor.red(c)
+                            green = AndroidColor.green(c)
+                            blue = AndroidColor.blue(c)
+                        }
+                    }
+                },
+                label = { Text("Mã màu HEX (VD: #FFE066)", fontSize = 12.sp) },
+                singleLine = true,
+                isError = !isValidHex,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedBorderColor = accentColor,
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
+                    focusedLabelColor = accentColor,
+                    unfocusedLabelColor = Color.White.copy(alpha = 0.6f),
+                    cursorColor = accentColor
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            listOf(
+                Triple("Đỏ (R)", red, Color(0xFFEF4444)),
+                Triple("Lục (G)", green, Color(0xFF22C55E)),
+                Triple("Lam (B)", blue, Color(0xFF3B82F6))
+            ).forEachIndexed { idx, (label, channelVal, trackCol) ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(label, fontSize = 12.sp, color = Color.White.copy(alpha = 0.78f))
+                        Text(channelVal.toString(), fontSize = 12.sp, color = Color.White.copy(alpha = 0.78f))
+                    }
+                    Slider(
+                        value = channelVal.toFloat(),
+                        onValueChange = { v ->
+                            val iv = v.roundToInt().coerceIn(0, 255)
+                            when (idx) {
+                                0 -> red = iv
+                                1 -> green = iv
+                                else -> blue = iv
+                            }
+                            hexInput = String.format(Locale.US, "#%02X%02X%02X", red, green, blue)
+                        },
+                        valueRange = 0f..255f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = trackCol,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.2f)
+                        ),
+                        modifier = Modifier.height(26.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+            ) {
+                AspectFocusablePill(
+                    label = "Huỷ",
+                    selected = false,
+                    accentColor = accentColor,
+                    onAccentColor = onAccentColor,
+                    onClick = onDismiss
+                )
+                AspectFocusablePill(
+                    label = "Áp dụng",
+                    selected = true,
+                    accentColor = accentColor,
+                    onAccentColor = onAccentColor,
+                    onClick = {
+                        val finalHex = if (isValidHex) cleanedHex else String.format(Locale.US, "#%02X%02X%02X", red, green, blue)
+                        onApply(finalHex)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubtitleFontImportDialog(
+    accentColor: Color,
+    onAccentColor: Color,
+    isBusy: Boolean,
+    errorText: String?,
+    onDismiss: () -> Unit,
+    onImportUrl: (String) -> Unit,
+    onPickFile: () -> Unit
+) {
+    var showUrlBox by remember { mutableStateOf(false) }
+    var urlInput by remember { mutableStateOf("") }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 440.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color(0xFF18181D))
+                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Thêm phông chữ phụ đề",
+                    color = Color.White,
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (!isBusy) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Đóng",
+                        tint = Color.White.copy(alpha = 0.72f),
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clickable(onClick = onDismiss)
+                    )
+                }
+            }
+
+            Text(
+                text = "Hỗ trợ định dạng .ttf, .otf, .ttc",
+                fontSize = 12.sp,
+                color = Color.White.copy(alpha = 0.65f)
+            )
+
+            // Option 1: Dán link font (URL)
+            var urlOptFocused by remember { mutableStateOf(false) }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .border(
+                        width = if (urlOptFocused) 2.dp else 1.dp,
+                        color = if (urlOptFocused) Color.White else Color.White.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .onFocusChanged { urlOptFocused = it.isFocused }
+                    .clickable(enabled = !isBusy) { showUrlBox = !showUrlBox }
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Link,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Dán link font (URL)",
+                            color = Color.White,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Tải trực tiếp tệp font từ đường dẫn web",
+                            color = Color.White.copy(alpha = 0.62f),
+                            fontSize = 11.5.sp
+                        )
+                    }
+                }
+
+                if (showUrlBox) {
+                    OutlinedTextField(
+                        value = urlInput,
+                        onValueChange = { urlInput = it },
+                        enabled = !isBusy,
+                        placeholder = { Text("https://.../font.ttf", fontSize = 12.sp) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedBorderColor = accentColor,
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.24f),
+                            cursorColor = accentColor
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Button(
+                            onClick = { onImportUrl(urlInput) },
+                            enabled = !isBusy && urlInput.isNotBlank(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = accentColor,
+                                contentColor = onAccentColor
+                            ),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Tải & áp dụng", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+
+            // Option 2: Tải file font lên
+            var fileOptFocused by remember { mutableStateOf(false) }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .border(
+                        width = if (fileOptFocused) 2.dp else 1.dp,
+                        color = if (fileOptFocused) Color.White else Color.White.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .onFocusChanged { fileOptFocused = it.isFocused }
+                    .clickable(enabled = !isBusy) { onPickFile() }
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.UploadFile,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(19.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Tải file font lên",
+                        color = Color.White,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Chọn tệp .ttf, .otf hoặc .ttc từ bộ nhớ thiết bị",
+                        color = Color.White.copy(alpha = 0.62f),
+                        fontSize = 11.5.sp
+                    )
+                }
+            }
+
+            if (isBusy) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CircularProgressIndicator(
+                        color = accentColor,
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Đang kiểm tra và lưu phông chữ...",
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.8f)
+                    )
+                }
+            }
+
+            if (!errorText.isNullOrBlank()) {
+                Text(
+                    text = errorText,
+                    fontSize = 12.sp,
+                    color = Color(0xFFF87171)
+                )
+            }
+        }
+    }
 }
 
 private fun openInExternalPlayer(context: Context, url: String, packageName: String?): Boolean {
