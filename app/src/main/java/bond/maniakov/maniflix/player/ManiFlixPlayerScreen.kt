@@ -1950,13 +1950,6 @@ fun ManiFlixPlayerScreen(
                             inactiveTrackColor = Color.White.copy(alpha = 0.24f)
                         )
                     )
-                    if (isHighBoost) {
-                        Text(
-                            text = "Khuếch đại trên 150% giúp nghe rõ khi âm thanh gốc nhỏ; có thể rè nhẹ trên loa ngoài.",
-                            fontSize = 11.sp,
-                            color = Color(0xFFFBBF24).copy(alpha = 0.88f)
-                        )
-                    }
                 }
 
                 if (boostPct <= 100) {

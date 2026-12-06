@@ -213,6 +213,17 @@ fun triggerHaptic(haptic: HapticFeedback, strong: Boolean = false) {
     )
 }
 
+fun formatCommentTimeAgo(timestampMs: Long): String {
+    if (timestampMs <= 0L) return "vừa xong"
+    val diffSec = ((System.currentTimeMillis() - timestampMs) / 1000L).coerceAtLeast(0L)
+    return when {
+        diffSec < 60L -> "vừa xong"
+        diffSec < 3600L -> "${diffSec / 60L} phút trước"
+        diffSec < 86_400L -> "${diffSec / 3600L} giờ trước"
+        else -> "${diffSec / 86_400L} ngày trước"
+    }
+}
+
 @Composable
 fun KineticSlashBadge(
     modifier: Modifier = Modifier,

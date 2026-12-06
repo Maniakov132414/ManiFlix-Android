@@ -2,8 +2,15 @@ package bond.maniakov.maniflix.data
 
 import android.content.Context
 import android.util.LruCache
+import bond.maniakov.maniflix.model.ActiveAnnouncementResult
 import bond.maniakov.maniflix.model.AdMarker
+import bond.maniakov.maniflix.model.AdminCommentRecord
+import bond.maniakov.maniflix.model.AdminMarkerRecord
+import bond.maniakov.maniflix.model.AdminReportRecord
+import bond.maniakov.maniflix.model.AdminSystemStats
+import bond.maniakov.maniflix.model.AdminUserRecord
 import bond.maniakov.maniflix.model.AndroidVersionConfig
+import bond.maniakov.maniflix.model.AppAnnouncement
 import bond.maniakov.maniflix.model.AppVariantInfo
 import bond.maniakov.maniflix.model.AuthResult
 import bond.maniakov.maniflix.model.DiscoverBootstrapResult
@@ -12,6 +19,8 @@ import bond.maniakov.maniflix.model.EpisodeServer
 import bond.maniakov.maniflix.model.FavoriteEntry
 import bond.maniakov.maniflix.model.FranchiseSeason
 import bond.maniakov.maniflix.model.HistoryEntry
+import bond.maniakov.maniflix.model.MovieComment
+import bond.maniakov.maniflix.model.MovieCommunityResult
 import bond.maniakov.maniflix.model.MovieDetail
 import bond.maniakov.maniflix.model.MovieDetailResult
 import bond.maniakov.maniflix.model.MovieItem
@@ -58,7 +67,7 @@ object ManiFlixApi {
     private const val READ_TIMEOUT_SEC = 18L
     private const val WRITE_TIMEOUT_SEC = 18L
     private const val DISK_CACHE_BYTES = 64L * 1024L * 1024L
-    private const val USER_AGENT = "ManiFlix-Android/3.1.0"
+    private const val USER_AGENT = "ManiFlix-Android/3.2.0"
 
     private const val CF_PING_URL = "https://speed.cloudflare.com/__down?bytes=0"
     private const val CF_DOWN_5MB_URL = "https://speed.cloudflare.com/__down?bytes=5000000"
@@ -655,6 +664,351 @@ object ManiFlixApi {
         )
     }
 
+    fun extractErrorMessage(t: Throwable, fallback: String): String {
+        if (t is ApiHttpException) {
+            val parsed = runCatching {
+                JSONObject(t.message).optString("error", "")
+            }.getOrDefault("")
+            if (parsed.isNotBlank()) return parsed
+            return t.message.ifBlank { fallback }
+        }
+        return t.message?.takeIf { it.isNotBlank() } ?: fallback
+    }
+
+    suspend fun fetchMovieCommunity(slug: String, token: String? = null): MovieCommunityResult {
+        val encodedSlug = encodePathSegment(slug)
+        val obj = requestJsonObject(
+            pathAndQuery = "/api/movie/$encodedSlug/community",
+            token = token?.takeIf { it.isNotBlank() },
+            forceRefresh = true
+        )
+        return MovieCommunityResult(
+            likes = parseFlexInt(obj.opt("likes")),
+            userLiked = obj.optBoolean("userLiked", false),
+            comments = parseCommentList(obj.optJSONArray("comments"))
+        )
+    }
+
+    suspend fun toggleMovieLike(slug: String, token: String? = null): MovieCommunityResult {
+        val encodedSlug = encodePathSegment(slug)
+        val obj = requestJsonObject(
+            pathAndQuery = "/api/movie/$encodedSlug/like",
+            method = "POST",
+            body = JSONObject(),
+            token = token?.takeIf { it.isNotBlank() }
+        )
+        return MovieCommunityResult(
+            likes = parseFlexInt(obj.opt("likes")),
+            userLiked = obj.optBoolean("userLiked", false)
+        )
+    }
+
+    suspend fun postMovieComment(
+        slug: String,
+        text: String,
+        authorName: String = "",
+        token: String? = null
+    ): List<MovieComment> {
+        val encodedSlug = encodePathSegment(slug)
+        val body = JSONObject().apply {
+            put("text", text)
+            if (authorName.isNotBlank()) {
+                put("authorName", authorName)
+            }
+        }
+        val obj = requestJsonObject(
+            pathAndQuery = "/api/movie/$encodedSlug/comment",
+            method = "POST",
+            body = body,
+            token = token?.takeIf { it.isNotBlank() }
+        )
+        return parseCommentList(obj.optJSONArray("comments"))
+    }
+
+    suspend fun fetchActiveAnnouncement(): ActiveAnnouncementResult {
+        val obj = requestJsonObject(
+            pathAndQuery = "/api/announcements/active",
+            forceRefresh = true
+        )
+        val ann = obj.optJSONObject("announcement")?.let { parseAnnouncement(it) }
+        val fundEnabled = obj.optBoolean("fundBannerEnabled", true)
+        return ActiveAnnouncementResult(
+            announcement = ann,
+            fundBannerEnabled = fundEnabled
+        )
+    }
+
+    suspend fun fetchAdminAnnouncements(token: String): Pair<List<AppAnnouncement>, Boolean> {
+        val obj = requestJsonObject("/api/admin/announcements", token = token, forceRefresh = true)
+        val arr = obj.optJSONArray("announcements")
+        val list = ArrayList<AppAnnouncement>()
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                arr.optJSONObject(i)?.let { list.add(parseAnnouncement(it)) }
+            }
+        }
+        val fundEnabled = obj.optBoolean("fundBannerEnabled", true)
+        return list to fundEnabled
+    }
+
+    suspend fun createAdminAnnouncement(
+        token: String,
+        title: String,
+        message: String,
+        level: String,
+        linkUrl: String = "",
+        linkLabel: String = "",
+        active: Boolean = true,
+        deactivateOthers: Boolean = true
+    ): AppAnnouncement? {
+        val body = JSONObject().apply {
+            put("title", title)
+            put("message", message)
+            put("level", level)
+            if (linkUrl.isNotBlank()) put("linkUrl", linkUrl)
+            if (linkLabel.isNotBlank()) put("linkLabel", linkLabel)
+            put("active", active)
+            put("deactivateOthers", deactivateOthers)
+        }
+        val obj = requestJsonObject("/api/admin/announcements", method = "POST", body = body, token = token)
+        return obj.optJSONObject("announcement")?.let { parseAnnouncement(it) }
+    }
+
+    suspend fun toggleAdminAnnouncement(
+        token: String,
+        id: String,
+        active: Boolean? = null
+    ): AppAnnouncement? {
+        val body = JSONObject().apply {
+            put("id", id)
+            if (active != null) put("active", active)
+        }
+        val obj = requestJsonObject("/api/admin/announcements/toggle", method = "POST", body = body, token = token)
+        return obj.optJSONObject("announcement")?.let { parseAnnouncement(it) }
+    }
+
+    suspend fun deleteAdminAnnouncement(token: String, id: String) {
+        requestJsonObject(
+            pathAndQuery = "/api/admin/announcements/${encodePathSegment(id)}",
+            method = "DELETE",
+            token = token
+        )
+    }
+
+    suspend fun fetchAdminUsers(token: String): List<AdminUserRecord> {
+        val obj = requestJsonObject("/api/admin/users", token = token, forceRefresh = true)
+        val arr = obj.optJSONArray("users") ?: return emptyList()
+        val list = ArrayList<AdminUserRecord>(arr.length())
+        for (i in 0 until arr.length()) {
+            val u = arr.optJSONObject(i) ?: continue
+            val uname = u.optString("username", "")
+            val isSuper = u.optBoolean("isSuperAdmin", false) || uname.equals("maniakov", ignoreCase = true)
+            list.add(
+                AdminUserRecord(
+                    username = uname,
+                    displayName = u.optString("displayName", uname),
+                    createdAt = parseFlexLong(u.opt("createdAt")),
+                    isAdmin = isSuper || u.optBoolean("isAdmin", false),
+                    isSuperAdmin = isSuper,
+                    commentBanned = u.optBoolean("commentBanned", false),
+                    banned = u.optBoolean("banned", false),
+                    favoritesCount = parseFlexInt(u.opt("favoritesCount")),
+                    historyCount = parseFlexInt(u.opt("historyCount"))
+                )
+            )
+        }
+        return list
+    }
+
+    suspend fun setAdminUserRole(token: String, username: String, isAdmin: Boolean) {
+        val body = JSONObject().apply {
+            put("username", username)
+            put("isAdmin", isAdmin)
+        }
+        requestJsonObject("/api/admin/users/role", method = "POST", body = body, token = token)
+    }
+
+    suspend fun setAdminUserStatus(
+        token: String,
+        username: String,
+        commentBanned: Boolean? = null,
+        banned: Boolean? = null
+    ) {
+        val body = JSONObject().apply {
+            put("username", username)
+            if (commentBanned != null) put("commentBanned", commentBanned)
+            if (banned != null) put("banned", banned)
+        }
+        requestJsonObject("/api/admin/users/status", method = "POST", body = body, token = token)
+    }
+
+    suspend fun fetchAdminComments(token: String): List<AdminCommentRecord> {
+        val obj = requestJsonObject("/api/admin/comments", token = token, forceRefresh = true)
+        val arr = obj.optJSONArray("comments") ?: return emptyList()
+        val list = ArrayList<AdminCommentRecord>(arr.length())
+        for (i in 0 until arr.length()) {
+            val c = arr.optJSONObject(i) ?: continue
+            list.add(
+                AdminCommentRecord(
+                    slug = c.optString("slug", ""),
+                    id = c.optString("id", ""),
+                    author = c.optString("author", "Khán giả"),
+                    username = c.optString("username", "").takeIf { it.isNotBlank() && it != "null" },
+                    isAdmin = c.optBoolean("isAdmin", false),
+                    isMember = c.optBoolean("isMember", false),
+                    text = c.optString("text", ""),
+                    createdAt = parseFlexLong(c.opt("createdAt"))
+                )
+            )
+        }
+        return list
+    }
+
+    suspend fun deleteAdminComment(token: String, slug: String, id: String) {
+        val body = JSONObject().apply {
+            put("slug", slug)
+            put("id", id)
+        }
+        requestJsonObject("/api/admin/comments", method = "DELETE", body = body, token = token)
+    }
+
+    suspend fun fetchAdminReports(token: String): List<AdminReportRecord> {
+        val obj = requestJsonObject("/api/admin/reports", token = token, forceRefresh = true)
+        val arr = obj.optJSONArray("reports") ?: return emptyList()
+        val list = ArrayList<AdminReportRecord>(arr.length())
+        for (i in 0 until arr.length()) {
+            val r = arr.optJSONObject(i) ?: continue
+            list.add(
+                AdminReportRecord(
+                    id = r.optString("id", ""),
+                    slug = r.optString("slug", ""),
+                    ep = parseFlexString(r.opt("ep")).ifBlank { "1" },
+                    type = r.optString("type", "ad"),
+                    mode = r.optString("mode", ""),
+                    start = parseFlexDouble(r.opt("start")),
+                    end = parseFlexDouble(r.opt("end")),
+                    label = r.optString("label", ""),
+                    reportType = r.optString("reportType", "new_ad"),
+                    markerId = r.optString("markerId", ""),
+                    oldStart = if (r.has("oldStart") && !r.isNull("oldStart")) parseFlexDouble(r.opt("oldStart")) else null,
+                    oldEnd = if (r.has("oldEnd") && !r.isNull("oldEnd")) parseFlexDouble(r.opt("oldEnd")) else null,
+                    timestamp = parseFlexLong(r.opt("timestamp"))
+                )
+            )
+        }
+        return list
+    }
+
+    suspend fun handleAdminReportAction(
+        token: String,
+        id: String,
+        action: String,
+        overrideType: String? = null,
+        overrideMode: String? = null
+    ) {
+        val body = JSONObject().apply {
+            put("id", id)
+            put("action", action)
+            if (!overrideType.isNullOrBlank()) put("overrideType", overrideType)
+            if (!overrideMode.isNullOrBlank()) put("overrideMode", overrideMode)
+        }
+        requestJsonObject("/api/admin/reports/action", method = "POST", body = body, token = token)
+    }
+
+    suspend fun fetchAdminMarkers(token: String): List<AdminMarkerRecord> {
+        val obj = requestJsonObject("/api/admin/markers", token = token, forceRefresh = true)
+        val arr = obj.optJSONArray("markers") ?: return emptyList()
+        val list = ArrayList<AdminMarkerRecord>(arr.length())
+        for (i in 0 until arr.length()) {
+            val m = arr.optJSONObject(i) ?: continue
+            list.add(
+                AdminMarkerRecord(
+                    id = m.optString("id", ""),
+                    slug = m.optString("slug", ""),
+                    ep = parseFlexString(m.opt("ep")).ifBlank { "1" },
+                    type = m.optString("type", "ad"),
+                    mode = m.optString("mode", "cut"),
+                    start = parseFlexDouble(m.opt("start")),
+                    end = parseFlexDouble(m.opt("end")),
+                    label = m.optString("label", "")
+                )
+            )
+        }
+        return list
+    }
+
+    suspend fun saveAdminMarker(
+        token: String,
+        slug: String,
+        ep: String,
+        type: String,
+        mode: String,
+        start: Double,
+        end: Double,
+        label: String
+    ): AdminMarkerRecord? {
+        val body = JSONObject().apply {
+            put("slug", slug)
+            put("ep", ep)
+            put("type", type)
+            put("mode", mode)
+            put("start", start)
+            put("end", end)
+            put("label", label)
+        }
+        val obj = requestJsonObject("/api/admin/markers", method = "POST", body = body, token = token)
+        val m = obj.optJSONObject("marker") ?: return null
+        return AdminMarkerRecord(
+            id = m.optString("id", ""),
+            slug = slug,
+            ep = ep,
+            type = m.optString("type", type),
+            mode = m.optString("mode", mode),
+            start = parseFlexDouble(m.opt("start"), start),
+            end = parseFlexDouble(m.opt("end"), end),
+            label = m.optString("label", label)
+        )
+    }
+
+    suspend fun deleteAdminMarker(
+        token: String,
+        slug: String,
+        ep: String = "",
+        id: String = "",
+        start: Double? = null
+    ) {
+        val body = JSONObject().apply {
+            put("slug", slug)
+            if (ep.isNotBlank()) put("ep", ep)
+            if (id.isNotBlank()) put("id", id)
+            if (start != null) put("start", start)
+        }
+        requestJsonObject("/api/admin/markers", method = "DELETE", body = body, token = token)
+    }
+
+    suspend fun fetchAdminSystem(token: String): AdminSystemStats {
+        val obj = requestJsonObject("/api/admin/system", token = token, forceRefresh = true)
+        return AdminSystemStats(
+            uptimeSec = parseFlexLong(obj.opt("uptimeSec")),
+            rssMb = parseFlexDouble(obj.opt("rssMb")),
+            usersCount = parseFlexInt(obj.opt("usersCount")),
+            commentsCount = parseFlexInt(obj.opt("commentsCount")),
+            reportsCount = parseFlexInt(obj.opt("reportsCount")),
+            fundBannerEnabled = obj.optBoolean("fundBannerEnabled", true)
+        )
+    }
+
+    suspend fun clearAdminCache(token: String) {
+        requestJsonObject("/api/admin/cache/clear", method = "POST", body = JSONObject(), token = token)
+        synchronized(jsonMemoryCache) { jsonMemoryCache.evictAll() }
+    }
+
+    suspend fun setFundBannerEnabled(token: String, enabled: Boolean): Boolean {
+        val body = JSONObject().apply { put("enabled", enabled) }
+        val obj = requestJsonObject("/api/admin/fund-banner", method = "POST", body = body, token = token)
+        return obj.optBoolean("fundBannerEnabled", enabled)
+    }
+
     private suspend fun executeAuthRequest(path: String, body: JSONObject): AuthResult {
         return try {
             val obj = requestJsonObject(path, method = "POST", body = body)
@@ -680,6 +1034,10 @@ object ManiFlixApi {
 
     private fun cacheTtlMsForPath(pathAndQuery: String, hasToken: Boolean): Long {
         if (hasToken && !pathAndQuery.startsWith("/api/bootstrap/discover")) return 0L
+        if (pathAndQuery.endsWith("/community") ||
+            pathAndQuery.startsWith("/api/announcements") ||
+            pathAndQuery.startsWith("/api/admin/")
+        ) return 0L
         return when {
             pathAndQuery.startsWith("/api/bootstrap/discover") -> if (hasToken) 20_000L else 60_000L
             pathAndQuery.startsWith("/api/movie/") -> 180_000L
@@ -775,6 +1133,11 @@ object ManiFlixApi {
         if (body != null) {
             val reqBody = body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
             reqBuilder.method(method, reqBody)
+        } else if (method.equals("POST", ignoreCase = true) ||
+            method.equals("PUT", ignoreCase = true) ||
+            method.equals("PATCH", ignoreCase = true)
+        ) {
+            reqBuilder.method(method, ByteArray(0).toRequestBody(null))
         } else {
             reqBuilder.method(method, null)
         }
@@ -910,12 +1273,52 @@ object ManiFlixApi {
     }
 
     private fun parseUserInfo(u: JSONObject): UserInfo {
+        val username = u.optString("username", "")
+        val isSuper = u.optBoolean("isSuperAdmin", false) || username.equals("maniakov", ignoreCase = true)
+        val isAdm = isSuper || u.optBoolean("isAdmin", false)
         return UserInfo(
-            username = u.optString("username", ""),
+            username = username,
             displayName = u.optString("displayName", ""),
             favoritesCount = parseFlexInt(u.opt("favoritesCount")),
             historyCount = parseFlexInt(u.opt("historyCount")),
-            themeConfig = extractThemeConfigObject(u)?.let { parseThemeConfig(it) }
+            themeConfig = extractThemeConfigObject(u)?.let { parseThemeConfig(it) },
+            isAdmin = isAdm,
+            isSuperAdmin = isSuper,
+            commentBanned = u.optBoolean("commentBanned", false)
+        )
+    }
+
+    private fun parseCommentList(arr: JSONArray?): List<MovieComment> {
+        if (arr == null) return emptyList()
+        val list = ArrayList<MovieComment>(arr.length())
+        for (i in 0 until arr.length()) {
+            val c = arr.optJSONObject(i) ?: continue
+            list.add(
+                MovieComment(
+                    id = c.optString("id", ""),
+                    author = c.optString("author", "Khán giả vô danh"),
+                    username = c.optString("username", "").takeIf { it.isNotBlank() && it != "null" },
+                    isAdmin = c.optBoolean("isAdmin", false),
+                    isMember = c.optBoolean("isMember", false),
+                    text = c.optString("text", ""),
+                    createdAt = parseFlexLong(c.opt("createdAt"))
+                )
+            )
+        }
+        return list
+    }
+
+    private fun parseAnnouncement(a: JSONObject): AppAnnouncement {
+        return AppAnnouncement(
+            id = a.optString("id", ""),
+            title = a.optString("title", ""),
+            message = a.optString("message", ""),
+            level = a.optString("level", "info"),
+            active = a.optBoolean("active", true),
+            linkUrl = a.optString("linkUrl", ""),
+            linkLabel = a.optString("linkLabel", ""),
+            createdAt = parseFlexLong(a.opt("createdAt")),
+            createdBy = a.optString("createdBy", "")
         )
     }
 

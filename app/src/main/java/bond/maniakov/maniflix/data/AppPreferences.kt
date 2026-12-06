@@ -204,6 +204,7 @@ object AppPreferences {
     private const val KEY_UI_LANGUAGE = "pref.uiLanguage"
     private const val KEY_DEFAULT_SUBTITLE = "pref.defaultSubtitleLang"
     private const val KEY_LANG_SETUP_DONE = "pref.hasCompletedLanguageSetup"
+    private const val KEY_DISMISSED_NOTICE_ID = "pref.dismissedNoticeId"
 
     private var prefs: SharedPreferences? = null
 
@@ -511,6 +512,14 @@ object AppPreferences {
             prefs?.edit()?.putBoolean(KEY_LANG_SETUP_DONE, value)?.apply()
         }
 
+    private var _dismissedNoticeId by mutableStateOf("")
+    var dismissedNoticeId: String
+        get() = _dismissedNoticeId
+        set(value) {
+            _dismissedNoticeId = value
+            prefs?.edit()?.putString(KEY_DISMISSED_NOTICE_ID, value)?.apply()
+        }
+
     fun tr(vi: String, en: String): String = if (uiLanguage == "en") en else vi
 
     fun init(context: Context) {
@@ -599,6 +608,7 @@ object AppPreferences {
         val savedSub = sp.getString(KEY_DEFAULT_SUBTITLE, "vi")
         _defaultSubtitleLang = if (savedSub == "en" || savedSub == "off") savedSub else "vi"
         _hasCompletedLanguageSetup = sp.getBoolean(KEY_LANG_SETUP_DONE, false)
+        _dismissedNoticeId = sp.getString(KEY_DISMISSED_NOTICE_ID, "").orEmpty()
     }
 
     fun findPreset(id: String?): ThemePresetItem? {

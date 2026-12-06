@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
@@ -42,7 +43,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -84,6 +87,7 @@ import bond.maniakov.maniflix.player.ManiFlixPlayerScreen
 import bond.maniakov.maniflix.player.OrientationHelper
 import bond.maniakov.maniflix.player.PlayerEngine
 import bond.maniakov.maniflix.player.PlayerSessionHolder
+import bond.maniakov.maniflix.ui.AdminScreen
 import bond.maniakov.maniflix.ui.AuthSheetDialog
 import bond.maniakov.maniflix.ui.CachedPosterImage
 import bond.maniakov.maniflix.ui.DiscoverScreen
@@ -216,6 +220,7 @@ private enum class MainTab(
     SEARCH("Tìm kiếm", Icons.Rounded.Search),
     LIBRARY("Tủ phim", Icons.Rounded.Bookmarks),
     SECRET("Bí mật", Icons.Rounded.VideoLibrary),
+    ADMIN("Admin", Icons.Rounded.AdminPanelSettings),
     SETTINGS("Cài đặt", Icons.Rounded.Settings)
 }
 
@@ -236,7 +241,15 @@ private fun RootScaffold(
 
     LaunchedEffect(Unit) {
         AppState.bootstrapSession()
+        AppState.refreshActiveAnnouncement()
         UpdateManager.checkForUpdates(manual = false)
+    }
+
+    val isAdminUser = AppState.isLoggedIn && (AppState.currentUser?.hasAdminAccess == true)
+    LaunchedEffect(isAdminUser) {
+        if (!isAdminUser && selectedTab == MainTab.ADMIN) {
+            selectedTab = MainTab.DISCOVER
+        }
     }
 
     val rootContext = LocalContext.current
@@ -297,7 +310,10 @@ private fun RootScaffold(
         } else {
             Row(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.captionBar)) {
             val borderColor = ManiFlixColors.cardBorder()
-            val visibleTabs = MainTab.entries.filter { it != MainTab.SECRET || AppState.secretMode }
+            val visibleTabs = MainTab.entries.filter { tab ->
+                (tab != MainTab.SECRET || AppState.secretMode) &&
+                    (tab != MainTab.ADMIN || isAdminUser)
+            }
             if (isWideScreen && !isPlayerOverlayVisible && !isPiP) {
                 Column(
                     modifier = Modifier
@@ -483,6 +499,19 @@ private fun RootScaffold(
                             detailStack.add(DetailNavEntry(slug, seed))
                         }
 
+                        MainTab.ADMIN -> {
+                            if (isAdminUser) {
+                                AdminScreen(bottomContentPadding = bottomPadding)
+                            } else {
+                                DiscoverScreen(
+                                    bottomContentPadding = bottomPadding,
+                                    onMovieClick = { slug, seed ->
+                                        detailStack.add(DetailNavEntry(slug, seed))
+                                    }
+                                )
+                            }
+                        }
+
                         MainTab.SETTINGS -> SettingsScreen(
                             bottomContentPadding = bottomPadding
                         )
@@ -507,6 +536,123 @@ private fun RootScaffold(
                     onEnterPiP = onEnterPiP,
                     onClose = onClosePlayer
                 )
+            }
+        }
+
+        val activeNotice = AppState.activeAnnouncement
+        val showNoticeBanner = activeNotice != null &&
+            activeNotice.active &&
+            activeNotice.id.isNotBlank() &&
+            activeNotice.message.isNotBlank() &&
+            activeNotice.id != AppPreferences.dismissedNoticeId &&
+            !isPlayerOverlayVisible &&
+            !isPiP
+
+        AnimatedVisibility(
+            visible = showNoticeBanner,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 8.dp, start = 14.dp, end = 14.dp)
+        ) {
+            if (activeNotice != null) {
+                val levelColor = when (activeNotice.level.lowercase()) {
+                    "important" -> accent
+                    "warn" -> Color(0xFFF59E0B)
+                    "maintenance" -> Color(0xFFEF4444)
+                    else -> Color(0xFF38BDF8)
+                }
+                Row(
+                    modifier = Modifier
+                        .widthIn(max = 560.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(ManiFlixColors.surfaceElevated().copy(alpha = 0.96f))
+                        .border(1.dp, levelColor.copy(alpha = 0.72f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(levelColor.copy(alpha = 0.16f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Campaign,
+                            contentDescription = null,
+                            tint = levelColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (activeNotice.title.isNotBlank()) {
+                            Text(
+                                text = activeNotice.title,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = activeNotice.message,
+                            fontSize = 12.sp,
+                            lineHeight = 16.5.sp,
+                            color = textPrimary.copy(alpha = 0.90f),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (activeNotice.linkUrl.isNotBlank()) {
+                            Text(
+                                text = activeNotice.linkLabel.ifBlank { "Xem chi tiết" },
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = levelColor,
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(levelColor.copy(alpha = 0.14f))
+                                    .clickable {
+                                        runCatching {
+                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(activeNotice.linkUrl)).apply {
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                            rootContext.startActivity(intent)
+                                        }
+                                    }
+                                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = {
+                            AppPreferences.dismissedNoticeId = activeNotice.id
+                        },
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(surface)
+                            .border(0.7.dp, ManiFlixColors.cardBorder(), CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Đóng thông báo",
+                            tint = textSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
             }
         }
 

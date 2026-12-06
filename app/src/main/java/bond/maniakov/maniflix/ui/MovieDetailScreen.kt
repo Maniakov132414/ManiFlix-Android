@@ -28,17 +28,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -69,6 +74,7 @@ import bond.maniakov.maniflix.data.ManiFlixApi
 import bond.maniakov.maniflix.model.EpisodeServer
 import bond.maniakov.maniflix.model.FranchiseSeason
 import bond.maniakov.maniflix.model.HistoryEntry
+import bond.maniakov.maniflix.model.MovieComment
 import bond.maniakov.maniflix.model.MovieDetail
 import bond.maniakov.maniflix.model.MovieItem
 import bond.maniakov.maniflix.ui.theme.ManiFlixColors
@@ -106,6 +112,30 @@ fun MovieDetailScreen(
     var isLoading by remember(slug) { mutableStateOf(true) }
     var errorMsg by remember(slug) { mutableStateOf<String?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
+
+    var likeCount by remember(slug) { mutableIntStateOf(0) }
+    var userLiked by remember(slug) { mutableStateOf(false) }
+    var comments by remember(slug) { mutableStateOf<List<MovieComment>>(emptyList()) }
+    var isCommunityLoading by remember(slug) { mutableStateOf(true) }
+    var isLikeBusy by remember(slug) { mutableStateOf(false) }
+    var isPostingComment by remember(slug) { mutableStateOf(false) }
+    var commentText by remember(slug) { mutableStateOf("") }
+    var guestAuthorName by remember(slug) { mutableStateOf("") }
+    var commentError by remember(slug) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(slug, AppState.authToken) {
+        isCommunityLoading = true
+        runCatching {
+            val res = ManiFlixApi.fetchMovieCommunity(
+                slug = slug,
+                token = AppState.authToken.takeIf { it.isNotBlank() }
+            )
+            likeCount = res.likes
+            userLiked = res.userLiked
+            comments = res.comments
+        }
+        isCommunityLoading = false
+    }
 
     LaunchedEffect(slug) {
         isLoading = true
@@ -294,6 +324,50 @@ fun MovieDetailScreen(
                             episodeIndex = epIdx
                         )
                     }
+                    val onToggleLike: () -> Unit = {
+                        if (!isLikeBusy) {
+                            triggerHaptic(haptic)
+                            scope.launch {
+                                isLikeBusy = true
+                                runCatching {
+                                    val res = ManiFlixApi.toggleMovieLike(
+                                        slug = slug,
+                                        token = AppState.authToken.takeIf { it.isNotBlank() }
+                                    )
+                                    likeCount = res.likes
+                                    userLiked = res.userLiked
+                                }.onFailure { t ->
+                                    AppState.showBanner(ManiFlixApi.extractErrorMessage(t, "Không thể cập nhật lượt thích"))
+                                }
+                                isLikeBusy = false
+                            }
+                        }
+                    }
+                    val onSubmitComment: () -> Unit = {
+                        val trimmed = commentText.trim()
+                        if (trimmed.length < 2) {
+                            commentError = "Bình luận cần ít nhất 2 ký tự."
+                        } else if (!isPostingComment) {
+                            triggerHaptic(haptic)
+                            scope.launch {
+                                isPostingComment = true
+                                commentError = null
+                                runCatching {
+                                    val updated = ManiFlixApi.postMovieComment(
+                                        slug = slug,
+                                        text = trimmed,
+                                        authorName = guestAuthorName.trim(),
+                                        token = AppState.authToken.takeIf { it.isNotBlank() }
+                                    )
+                                    comments = updated
+                                    commentText = ""
+                                }.onFailure { t ->
+                                    commentError = ManiFlixApi.extractErrorMessage(t, "Không thể gửi bình luận.")
+                                }
+                                isPostingComment = false
+                            }
+                        }
+                    }
 
                     if (isTwoPane) {
                         Row(
@@ -394,6 +468,27 @@ fun MovieDetailScreen(
                                     onPlayEpisode = onPlayEpisode
                                 )
 
+                                DetailCommunitySection(
+                                    likeCount = likeCount,
+                                    userLiked = userLiked,
+                                    isLikeBusy = isLikeBusy,
+                                    comments = comments,
+                                    isCommunityLoading = isCommunityLoading,
+                                    commentText = commentText,
+                                    onCommentTextChange = { commentText = it; commentError = null },
+                                    guestAuthorName = guestAuthorName,
+                                    onGuestAuthorChange = { guestAuthorName = it },
+                                    isPostingComment = isPostingComment,
+                                    commentError = commentError,
+                                    horizontalPadding = 0.dp,
+                                    accent = accent,
+                                    textPrimary = textPrimary,
+                                    textSecondary = textSecondary,
+                                    borderColor = borderColor,
+                                    onToggleLike = onToggleLike,
+                                    onSubmitComment = onSubmitComment
+                                )
+
                                 DetailRelatedRail(
                                     relatedMovies = relatedMovies,
                                     horizontalPadding = 0.dp,
@@ -474,6 +569,27 @@ fun MovieDetailScreen(
                                 horizontalPadding = 16.dp,
                                 textPrimary = textPrimary,
                                 textSecondary = textSecondary
+                            )
+
+                            DetailCommunitySection(
+                                likeCount = likeCount,
+                                userLiked = userLiked,
+                                isLikeBusy = isLikeBusy,
+                                comments = comments,
+                                isCommunityLoading = isCommunityLoading,
+                                commentText = commentText,
+                                onCommentTextChange = { commentText = it; commentError = null },
+                                guestAuthorName = guestAuthorName,
+                                onGuestAuthorChange = { guestAuthorName = it },
+                                isPostingComment = isPostingComment,
+                                commentError = commentError,
+                                horizontalPadding = 16.dp,
+                                accent = accent,
+                                textPrimary = textPrimary,
+                                textSecondary = textSecondary,
+                                borderColor = borderColor,
+                                onToggleLike = onToggleLike,
+                                onSubmitComment = onSubmitComment
                             )
 
                             DetailRelatedRail(
@@ -984,6 +1100,303 @@ private fun DetailRelatedRail(
                     modifier = Modifier.width(cardWidth),
                     onClick = { onSelectMovie(related.slug, related) }
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailCommunitySection(
+    likeCount: Int,
+    userLiked: Boolean,
+    isLikeBusy: Boolean,
+    comments: List<MovieComment>,
+    isCommunityLoading: Boolean,
+    commentText: String,
+    onCommentTextChange: (String) -> Unit,
+    guestAuthorName: String,
+    onGuestAuthorChange: (String) -> Unit,
+    isPostingComment: Boolean,
+    commentError: String?,
+    horizontalPadding: Dp,
+    accent: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    borderColor: Color,
+    onToggleLike: () -> Unit,
+    onSubmitComment: () -> Unit
+) {
+    val isCommentBanned = AppState.currentUser?.commentBanned == true
+    val surfaceColor = ManiFlixColors.surface()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = horizontalPadding)
+            .then(appleGlassSurfaceModifier(cornerRadius = 16.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Bình luận (${comments.size})",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+
+            Row(
+                modifier = appleGlassSurfaceModifier(
+                    cornerRadius = 10.dp,
+                    highlighted = userLiked
+                )
+                    .clickable(enabled = !isLikeBusy, onClick = onToggleLike)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ThumbUp,
+                    contentDescription = "Thích phim",
+                    tint = if (userLiked) accent else textSecondary,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = if (userLiked) "Đã thích ($likeCount)" else "Thích ($likeCount)",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (userLiked) accent else textPrimary,
+                    maxLines = 1
+                )
+            }
+        }
+
+        if (isCommentBanned) {
+            Text(
+                text = "Tài khoản của bạn đang bị hạn chế bình luận.",
+                fontSize = 12.5.sp,
+                color = Color(0xFFFF453A),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFFFF453A).copy(alpha = 0.12f))
+                    .border(0.7.dp, Color(0xFFFF453A).copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 9.dp)
+            )
+        } else {
+            if (!AppState.isLoggedIn) {
+                OutlinedTextField(
+                    value = guestAuthorName,
+                    onValueChange = onGuestAuthorChange,
+                    placeholder = {
+                        Text(
+                            text = "Tên hiển thị (tuỳ chọn)",
+                            fontSize = 12.5.sp,
+                            color = textSecondary
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = textPrimary,
+                        unfocusedTextColor = textPrimary,
+                        cursorColor = accent,
+                        focusedBorderColor = accent,
+                        unfocusedBorderColor = borderColor,
+                        focusedContainerColor = surfaceColor,
+                        unfocusedContainerColor = surfaceColor
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = commentText,
+                    onValueChange = onCommentTextChange,
+                    placeholder = {
+                        Text(
+                            text = "Chia sẻ cảm nhận về phim...",
+                            fontSize = 13.sp,
+                            color = textSecondary
+                        )
+                    },
+                    maxLines = 3,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = textPrimary,
+                        unfocusedTextColor = textPrimary,
+                        cursorColor = accent,
+                        focusedBorderColor = accent,
+                        unfocusedBorderColor = borderColor,
+                        focusedContainerColor = surfaceColor,
+                        unfocusedContainerColor = surfaceColor
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+
+                Button(
+                    onClick = onSubmitComment,
+                    enabled = !isPostingComment && commentText.trim().length >= 2,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accent,
+                        disabledContainerColor = accent.copy(alpha = 0.35f)
+                    ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    if (isPostingComment) {
+                        CircularProgressIndicator(
+                            color = ManiFlixColors.onAccent(),
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Send,
+                            contentDescription = "Gửi bình luận",
+                            tint = ManiFlixColors.onAccent(),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            if (!commentError.isNullOrBlank()) {
+                Text(
+                    text = commentError,
+                    fontSize = 12.sp,
+                    color = Color(0xFFFF453A)
+                )
+            }
+        }
+
+        if (isCommunityLoading && comments.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(
+                    color = accent,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        } else if (comments.isEmpty()) {
+            Text(
+                text = "Chưa có bình luận nào. Hãy là người đầu tiên để lại ý kiến!",
+                fontSize = 12.5.sp,
+                color = textSecondary,
+                modifier = Modifier.padding(vertical = 4.dp)
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                comments.take(30).forEachIndexed { idx, comment ->
+                    if (idx > 0) {
+                        HorizontalDivider(color = borderColor.copy(alpha = 0.6f))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        val initial = comment.author.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "U"
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (comment.isAdmin) accent.copy(alpha = 0.22f)
+                                    else surfaceColor
+                                )
+                                .border(
+                                    0.7.dp,
+                                    if (comment.isAdmin) accent.copy(alpha = 0.65f) else borderColor,
+                                    CircleShape
+                                )
+                        ) {
+                            Text(
+                                text = initial,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (comment.isAdmin) accent else textPrimary
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = comment.author.ifBlank { "Khán giả" },
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (comment.isAdmin) {
+                                    Text(
+                                        text = "Admin",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = accent,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(accent.copy(alpha = 0.16f))
+                                            .border(0.6.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                                            .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                    )
+                                } else if (comment.isMember) {
+                                    Text(
+                                        text = "Thành viên",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFF10B981),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color(0xFF10B981).copy(alpha = 0.14f))
+                                            .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.weight(1f))
+                                Text(
+                                    text = formatCommentTimeAgo(comment.createdAt),
+                                    fontSize = 11.sp,
+                                    color = textSecondary,
+                                    maxLines = 1
+                                )
+                            }
+
+                            Text(
+                                text = comment.text,
+                                fontSize = 13.sp,
+                                lineHeight = 18.5.sp,
+                                color = textPrimary.copy(alpha = 0.90f)
+                            )
+                        }
+                    }
+                }
             }
         }
     }

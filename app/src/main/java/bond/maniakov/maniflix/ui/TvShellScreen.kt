@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.Visibility
@@ -99,6 +100,7 @@ import bond.maniakov.maniflix.data.UpdateManager
 import bond.maniakov.maniflix.model.EpisodeServer
 import bond.maniakov.maniflix.model.FranchiseSeason
 import bond.maniakov.maniflix.model.HistoryEntry
+import bond.maniakov.maniflix.model.MovieComment
 import bond.maniakov.maniflix.model.MovieDetail
 import bond.maniakov.maniflix.model.MovieItem
 import bond.maniakov.maniflix.player.PlayerEngine
@@ -1324,6 +1326,22 @@ private fun TvMovieDetailPane(
     var franchise by remember(slug) { mutableStateOf<List<FranchiseSeason>>(emptyList()) }
     var selectedServerIdx by remember(slug) { mutableIntStateOf(0) }
     var isLoading by remember(slug) { mutableStateOf(true) }
+    var likeCount by remember(slug) { mutableIntStateOf(0) }
+    var userLiked by remember(slug) { mutableStateOf(false) }
+    var isLikeBusy by remember(slug) { mutableStateOf(false) }
+    var comments by remember(slug) { mutableStateOf<List<MovieComment>>(emptyList()) }
+
+    LaunchedEffect(slug, AppState.authToken) {
+        runCatching {
+            val res = ManiFlixApi.fetchMovieCommunity(
+                slug = slug,
+                token = AppState.authToken.takeIf { it.isNotBlank() }
+            )
+            likeCount = res.likes
+            userLiked = res.userLiked
+            comments = res.comments
+        }
+    }
 
     LaunchedEffect(slug) {
         isLoading = true
@@ -1466,6 +1484,28 @@ private fun TvMovieDetailPane(
                             }
                         }
                     )
+
+                    TvActionPill(
+                        label = if (userLiked) "Đã thích ($likeCount)" else "Thích ($likeCount)",
+                        icon = Icons.Rounded.ThumbUp,
+                        selected = userLiked,
+                        onClick = {
+                            if (!isLikeBusy) {
+                                scope.launch {
+                                    isLikeBusy = true
+                                    runCatching {
+                                        val res = ManiFlixApi.toggleMovieLike(
+                                            slug = slug,
+                                            token = AppState.authToken.takeIf { it.isNotBlank() }
+                                        )
+                                        likeCount = res.likes
+                                        userLiked = res.userLiked
+                                    }
+                                    isLikeBusy = false
+                                }
+                            }
+                        }
+                    )
                 }
 
                 val synopsis = detail?.plainSynopsis.orEmpty()
@@ -1554,6 +1594,81 @@ private fun TvMovieDetailPane(
                             }
                         }
                     )
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(ManiFlixColors.surface())
+                .border(0.8.dp, ManiFlixColors.cardBorder(), RoundedCornerShape(16.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Bình luận gần đây (${comments.size})",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = textPrimary
+            )
+            if (comments.isEmpty()) {
+                Text(
+                    text = "Chưa có bình luận nào cho phim này.",
+                    fontSize = 13.sp,
+                    color = textSecondary
+                )
+            } else {
+                comments.take(8).forEach { c ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(ManiFlixColors.surfaceElevated())
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = c.author.ifBlank { "Khán giả" },
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = textPrimary
+                            )
+                            if (c.isAdmin) {
+                                Text(
+                                    text = "Admin",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accent,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(accent.copy(alpha = 0.16f))
+                                        .border(0.6.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                            Text(
+                                text = formatCommentTimeAgo(c.createdAt),
+                                fontSize = 11.sp,
+                                color = textSecondary
+                            )
+                        }
+                        Text(
+                            text = c.text,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            color = textPrimary.copy(alpha = 0.9f),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

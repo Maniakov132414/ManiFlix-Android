@@ -571,7 +571,105 @@ data class UserInfo(
     val displayName: String = "",
     val favoritesCount: Int = 0,
     val historyCount: Int = 0,
-    val themeConfig: UserThemeConfig? = null
+    val themeConfig: UserThemeConfig? = null,
+    val isAdmin: Boolean = false,
+    val isSuperAdmin: Boolean = false,
+    val commentBanned: Boolean = false
+) {
+    val hasAdminAccess: Boolean
+        get() = isAdmin || isSuperAdmin || username.equals("maniakov", ignoreCase = true)
+}
+
+data class MovieComment(
+    val id: String = "",
+    val author: String = "",
+    val username: String? = null,
+    val isAdmin: Boolean = false,
+    val isMember: Boolean = false,
+    val text: String = "",
+    val createdAt: Long = 0L
+)
+
+data class MovieCommunityResult(
+    val likes: Int = 0,
+    val userLiked: Boolean = false,
+    val comments: List<MovieComment> = emptyList()
+)
+
+data class AppAnnouncement(
+    val id: String = "",
+    val title: String = "",
+    val message: String = "",
+    val level: String = "info",
+    val active: Boolean = true,
+    val linkUrl: String = "",
+    val linkLabel: String = "",
+    val createdAt: Long = 0L,
+    val createdBy: String = ""
+)
+
+data class ActiveAnnouncementResult(
+    val announcement: AppAnnouncement? = null,
+    val fundBannerEnabled: Boolean = true
+)
+
+data class AdminUserRecord(
+    val username: String = "",
+    val displayName: String = "",
+    val createdAt: Long = 0L,
+    val isAdmin: Boolean = false,
+    val isSuperAdmin: Boolean = false,
+    val commentBanned: Boolean = false,
+    val banned: Boolean = false,
+    val favoritesCount: Int = 0,
+    val historyCount: Int = 0
+)
+
+data class AdminCommentRecord(
+    val slug: String = "",
+    val id: String = "",
+    val author: String = "",
+    val username: String? = null,
+    val isAdmin: Boolean = false,
+    val isMember: Boolean = false,
+    val text: String = "",
+    val createdAt: Long = 0L
+)
+
+data class AdminMarkerRecord(
+    val id: String = "",
+    val slug: String = "",
+    val ep: String = "1",
+    val type: String = "ad",
+    val mode: String = "cut",
+    val start: Double = 0.0,
+    val end: Double = 0.0,
+    val label: String = ""
+)
+
+data class AdminReportRecord(
+    val id: String = "",
+    val slug: String = "",
+    val ep: String = "1",
+    val type: String = "ad",
+    val mode: String = "cut",
+    val start: Double = 0.0,
+    val end: Double = 0.0,
+    val label: String = "",
+    val reportType: String = "new_ad",
+    val markerId: String = "",
+    val oldStart: Double? = null,
+    val oldEnd: Double? = null,
+    val timestamp: Long = 0L
+)
+
+data class AdminSystemStats(
+    val uptimeSec: Long = 0L,
+    val rssMb: Double = 0.0,
+    val usersCount: Int = 0,
+    val commentsCount: Int = 0,
+    val reportsCount: Int = 0,
+    val fundBannerEnabled: Boolean = true
 )
 
 data class AuthResult(

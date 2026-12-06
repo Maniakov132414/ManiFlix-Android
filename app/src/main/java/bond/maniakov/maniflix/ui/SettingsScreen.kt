@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.NetworkCheck
@@ -77,7 +78,8 @@ import kotlin.math.roundToInt
 private enum class SettingsSubPage {
     MAIN,
     THEME,
-    DEVICE_MONITOR
+    DEVICE_MONITOR,
+    ADMIN
 }
 
 @Composable
@@ -107,6 +109,18 @@ fun SettingsScreen(
                 onBack = { subPage = SettingsSubPage.MAIN }
             )
             return
+        }
+
+        SettingsSubPage.ADMIN -> {
+            if (AppState.isLoggedIn && AppState.currentUser?.hasAdminAccess == true) {
+                AdminScreen(
+                    bottomContentPadding = bottomContentPadding,
+                    onBack = { subPage = SettingsSubPage.MAIN }
+                )
+                return
+            } else {
+                subPage = SettingsSubPage.MAIN
+            }
         }
 
         SettingsSubPage.MAIN -> Unit
@@ -306,6 +320,25 @@ fun SettingsScreen(
                         subPage = SettingsSubPage.DEVICE_MONITOR
                     }
                 )
+
+                if (AppState.isLoggedIn && AppState.currentUser?.hasAdminAccess == true) {
+                    SettingsDivider(borderColor)
+
+                    SettingsDrillDownRow(
+                        icon = Icons.Rounded.AdminPanelSettings,
+                        iconTint = accent,
+                        title = "Quản trị (Admin)",
+                        subtitle = "Thông báo, người dùng, bình luận & hệ thống",
+                        trailingDotColor = null,
+                        textPrimary = textPrimary,
+                        textSecondary = textSecondary,
+                        borderColor = borderColor,
+                        onClick = {
+                            triggerHaptic(haptic)
+                            subPage = SettingsSubPage.ADMIN
+                        }
+                    )
+                }
             }
         }
 

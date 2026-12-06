@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import bond.maniakov.maniflix.model.AppAnnouncement
 import bond.maniakov.maniflix.model.BlockedMovieRecord
 import bond.maniakov.maniflix.model.DiscoverBootstrapResult
 import bond.maniakov.maniflix.model.EpisodeServer
@@ -77,6 +78,8 @@ object AppState {
     var deepLinkSlug by mutableStateOf<String?>(null)
     var deepLinkAutoWatch by mutableStateOf(false)
     var globalBannerMessage by mutableStateOf<String?>(null)
+    var activeAnnouncement by mutableStateOf<AppAnnouncement?>(null)
+    var fundBannerEnabled by mutableStateOf(true)
 
     var onLaunchInternalPlayer: ((Context, MovieDetail, List<EpisodeServer>, Int, Int, Double) -> Unit)? = null
 
@@ -101,8 +104,14 @@ object AppState {
         val result = ManiFlixApi.fetchBootstrapDiscover(token = token, forceRefresh = forceRefresh)
         if (token != null) {
             result.user?.let {
-                currentUser = it
-                syncThemeConfig(it.themeConfig)
+                val prev = currentUser?.takeIf { p -> p.username.equals(it.username, ignoreCase = true) }
+                val merged = it.copy(
+                    isAdmin = it.isAdmin || (prev?.isAdmin == true) || it.username.equals("maniakov", ignoreCase = true),
+                    isSuperAdmin = it.isSuperAdmin || (prev?.isSuperAdmin == true) || it.username.equals("maniakov", ignoreCase = true),
+                    commentBanned = it.commentBanned || (prev?.commentBanned == true)
+                )
+                currentUser = merged
+                syncThemeConfig(merged.themeConfig)
             }
             result.history?.let {
                 history = it
@@ -129,6 +138,14 @@ object AppState {
         if (force || (now - lastWidgetRefreshAtMs) >= 15_000L) {
             lastWidgetRefreshAtMs = now
             ManiFlixWidgetProvider.requestRefresh(ctx)
+        }
+    }
+
+    suspend fun refreshActiveAnnouncement() {
+        runCatching {
+            val res = ManiFlixApi.fetchActiveAnnouncement()
+            activeAnnouncement = res.announcement
+            fundBannerEnabled = res.fundBannerEnabled
         }
     }
 

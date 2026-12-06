@@ -27,6 +27,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
@@ -237,6 +239,17 @@ fun DiscoverScreen(
     }
 
     val pagerState = rememberPagerState(pageCount = { featuredHero.size.coerceAtLeast(1) })
+    var heroSlideResetNonce by remember { mutableIntStateOf(0) }
+    LaunchedEffect(featuredHero.size, heroSlideResetNonce, selectedCategory.apiSlug) {
+        if (featuredHero.size <= 1 || selectedCategory.apiSlug != null) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(5500L)
+            if (!pagerState.isScrollInProgress) {
+                val next = (pagerState.currentPage + 1) % featuredHero.size
+                pagerState.animateScrollToPage(next)
+            }
+        }
+    }
     val activeHeroUrl = featuredHero.getOrNull(pagerState.currentPage)?.let {
         it.displayPosterUrl.ifBlank { it.displayThumbUrl }
     } ?: featuredHero.firstOrNull()?.displayPosterUrl
@@ -326,23 +339,77 @@ fun DiscoverScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                HorizontalPager(
-                                    state = pagerState,
-                                    contentPadding = PaddingValues(0.dp),
-                                    pageSpacing = 0.dp,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { page ->
-                                    val movie = featuredHero[page]
-                                    HeroFeaturedCard(
-                                        movie = movie,
-                                        accent = accent,
-                                        bgColor = bgColor,
-                                        textPrimary = textPrimary,
-                                        textSecondary = textSecondary,
-                                        height = heroHeight,
-                                        compact = isCompactHero,
-                                        onClick = { onMovieClick(movie.slug, movie) }
-                                    )
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    HorizontalPager(
+                                        state = pagerState,
+                                        contentPadding = PaddingValues(0.dp),
+                                        pageSpacing = 0.dp,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { page ->
+                                        val movie = featuredHero[page]
+                                        HeroFeaturedCard(
+                                            movie = movie,
+                                            accent = accent,
+                                            bgColor = bgColor,
+                                            textPrimary = textPrimary,
+                                            textSecondary = textSecondary,
+                                            height = heroHeight,
+                                            compact = isCompactHero,
+                                            onClick = { onMovieClick(movie.slug, movie) }
+                                        )
+                                    }
+
+                                    if (featuredHero.size > 1) {
+                                        IconButton(
+                                            onClick = {
+                                                triggerHaptic(haptic)
+                                                heroSlideResetNonce++
+                                                val prev = if (pagerState.currentPage > 0) {
+                                                    pagerState.currentPage - 1
+                                                } else {
+                                                    featuredHero.lastIndex
+                                                }
+                                                scope.launch { pagerState.animateScrollToPage(prev) }
+                                            },
+                                            modifier = Modifier
+                                                .align(Alignment.CenterStart)
+                                                .padding(start = 10.dp)
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .background(surfaceElevated.copy(alpha = 0.72f))
+                                                .border(0.75.dp, cardBorder, CircleShape)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                                contentDescription = "Trước",
+                                                tint = textPrimary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+
+                                        IconButton(
+                                            onClick = {
+                                                triggerHaptic(haptic)
+                                                heroSlideResetNonce++
+                                                val next = (pagerState.currentPage + 1) % featuredHero.size
+                                                scope.launch { pagerState.animateScrollToPage(next) }
+                                            },
+                                            modifier = Modifier
+                                                .align(Alignment.CenterEnd)
+                                                .padding(end = 10.dp)
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .background(surfaceElevated.copy(alpha = 0.72f))
+                                                .border(0.75.dp, cardBorder, CircleShape)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                                contentDescription = "Tiếp",
+                                                tint = textPrimary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
                                 }
 
                                 if (featuredHero.size > 1) {
@@ -361,6 +428,7 @@ fun DiscoverScreen(
                                                         if (active) accent else textSecondary.copy(alpha = 0.35f)
                                                     )
                                                     .clickable {
+                                                        heroSlideResetNonce++
                                                         scope.launch { pagerState.animateScrollToPage(index) }
                                                     }
                                             )
