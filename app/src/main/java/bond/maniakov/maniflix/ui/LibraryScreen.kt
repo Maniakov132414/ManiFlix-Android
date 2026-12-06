@@ -290,7 +290,7 @@ fun LibraryScreen(
                                 Text(
                                     text = "Đăng nhập",
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color.White,
+                                    color = ManiFlixColors.onAccent(),
                                     modifier = Modifier.padding(horizontal = 12.dp)
                                 )
                             }
@@ -430,7 +430,7 @@ fun LibraryScreen(
                                             text = "Hiện lại",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = Color.White,
+                                            color = ManiFlixColors.onAccent(),
                                             maxLines = 1
                                         )
                                     }
@@ -488,7 +488,7 @@ private fun SyncAccountBanner(
                 text = "Đăng nhập",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Color.White,
+                color = ManiFlixColors.onAccent(),
                 maxLines = 1
             )
         }

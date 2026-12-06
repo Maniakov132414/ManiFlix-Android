@@ -359,7 +359,7 @@ fun DiscoverScreen(
                                 onClick = { scope.launch { loadCatalog() } },
                                 colors = ButtonDefaults.buttonColors(containerColor = accent)
                             ) {
-                                Text("Thử lại", color = Color.White)
+                                Text("Thử lại", color = ManiFlixColors.onAccent())
                             }
                         }
                     }
@@ -726,14 +726,14 @@ private fun HeroFeaturedCard(
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = ManiFlixColors.onAccent(),
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = "Xem ngay",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = ManiFlixColors.onAccent(),
                         maxLines = 1
                     )
                 }

@@ -58,7 +58,7 @@ object ManiFlixApi {
     private const val READ_TIMEOUT_SEC = 18L
     private const val WRITE_TIMEOUT_SEC = 18L
     private const val DISK_CACHE_BYTES = 64L * 1024L * 1024L
-    private const val USER_AGENT = "ManiFlix-Android/3.0.3"
+    private const val USER_AGENT = "ManiFlix-Android/3.0.5"
 
     private const val CF_PING_URL = "https://speed.cloudflare.com/__down?bytes=0"
     private const val CF_DOWN_5MB_URL = "https://speed.cloudflare.com/__down?bytes=5000000"
@@ -516,7 +516,10 @@ object ManiFlixApi {
 
     suspend fun fetchMe(token: String): UserInfo? {
         val obj = requestJsonObject("/api/auth/me", token = token)
-        return obj.optJSONObject("user")?.let { parseUserInfo(it) }
+        val user = obj.optJSONObject("user")?.let { parseUserInfo(it) } ?: return null
+        if (user.themeConfig != null) return user
+        val rootTheme = extractThemeConfigObject(obj)?.let { parseThemeConfig(it) }
+        return if (rootTheme != null) user.copy(themeConfig = rootTheme) else user
     }
 
     suspend fun fetchHistory(token: String): List<HistoryEntry> {
@@ -592,21 +595,33 @@ object ManiFlixApi {
         token: String,
         presetId: String,
         accentHex: String,
+        accent2Hex: String,
         bgHex: String,
         surfaceHex: String
     ): UserThemeConfig? {
         val themeObj = JSONObject().apply {
             put("presetId", presetId)
             put("accent", accentHex)
-            put("accent2", accentHex)
+            put("accent2", accent2Hex)
             put("bg", bgHex)
             put("surface", surfaceHex)
         }
         val body = JSONObject().apply {
             put("themeConfig", themeObj)
+            put("presetId", presetId)
+            put("accent", accentHex)
+            put("accent2", accent2Hex)
+            put("bg", bgHex)
+            put("surface", surfaceHex)
         }
         val obj = requestJsonObject("/api/user/theme", method = "POST", body = body, token = token)
-        return obj.optJSONObject("themeConfig")?.let { parseThemeConfig(it) }
+        return extractThemeConfigObject(obj)?.let { parseThemeConfig(it) }
+            ?: obj.optJSONObject("user")?.let { extractThemeConfigObject(it) }?.let { parseThemeConfig(it) }
+            ?: if (obj.has("presetId") || obj.has("accent") || obj.has("bg") || obj.has("surface")) {
+                parseThemeConfig(obj)
+            } else {
+                null
+            }
     }
 
     suspend fun fetchAndroidVersion(): AndroidVersionConfig {
@@ -900,17 +915,31 @@ object ManiFlixApi {
             displayName = u.optString("displayName", ""),
             favoritesCount = parseFlexInt(u.opt("favoritesCount")),
             historyCount = parseFlexInt(u.opt("historyCount")),
-            themeConfig = u.optJSONObject("themeConfig")?.let { parseThemeConfig(it) }
+            themeConfig = extractThemeConfigObject(u)?.let { parseThemeConfig(it) }
         )
     }
 
+    private fun extractThemeConfigObject(container: JSONObject): JSONObject? {
+        container.optJSONObject("themeConfig")?.let { return it }
+        val rawStr = container.opt("themeConfig") as? String
+        if (!rawStr.isNullOrBlank()) {
+            runCatching { JSONObject(rawStr) }.getOrNull()?.let { return it }
+        }
+        container.optJSONObject("theme")?.let { return it }
+        return null
+    }
+
     private fun parseThemeConfig(t: JSONObject): UserThemeConfig {
+        val accent = t.optString("accent", "").ifBlank { t.optString("accentHex", "") }
+        val accent2 = t.optString("accent2", "").ifBlank { accent }
+        val bg = t.optString("bg", "").ifBlank { t.optString("bgHex", "") }
+        val surface = t.optString("surface", "").ifBlank { t.optString("surfaceHex", "") }
         return UserThemeConfig(
             presetId = t.optString("presetId", ""),
-            accent = t.optString("accent", ""),
-            accent2 = t.optString("accent2", ""),
-            bg = t.optString("bg", ""),
-            surface = t.optString("surface", "")
+            accent = accent,
+            accent2 = accent2,
+            bg = bg,
+            surface = surface
         )
     }
 

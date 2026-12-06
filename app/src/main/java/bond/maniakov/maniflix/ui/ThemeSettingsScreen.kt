@@ -28,6 +28,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
@@ -82,13 +84,15 @@ fun ThemeSettingsScreen(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val accent = ManiFlixColors.accent()
+    val accent2 = ManiFlixColors.accent2()
+    val onAccent = ManiFlixColors.onAccent()
     val bgColor = ManiFlixColors.background()
     val textPrimary = ManiFlixColors.textPrimary()
     val textSecondary = ManiFlixColors.textSecondary()
     val borderColor = ManiFlixColors.cardBorder()
     val isLight = ManiFlixColors.isLight()
 
-    var customColorSlot by remember { mutableIntStateOf(0) } // 0 = Accent, 1 = Bg, 2 = Surface
+    var customColorSlot by remember { mutableIntStateOf(0) } // 0 = Accent, 1 = Accent2, 2 = Bg, 3 = Surface
     var isSyncingTheme by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -156,6 +160,8 @@ fun ThemeSettingsScreen(
             SettingsMaxWidthContainer {
                 TaurusLiveThemePreviewCard(
                     accent = accent,
+                    accent2 = accent2,
+                    onAccent = onAccent,
                     bgColor = bgColor,
                     surfaceColor = ManiFlixColors.surface(),
                     surfaceElevated = ManiFlixColors.surfaceElevated(),
@@ -183,11 +189,60 @@ fun ThemeSettingsScreen(
                         color = textPrimary
                     )
 
+                    // Tối / Sáng segmented toggle
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(ManiFlixColors.surfaceElevated())
+                            .border(0.8.dp, borderColor, RoundedCornerShape(12.dp))
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(
+                            Triple(false, "Tối", Icons.Rounded.DarkMode),
+                            Triple(true, "Sáng", Icons.Rounded.LightMode)
+                        ).forEach { (targetLight, label, icon) ->
+                            val selected = (isLight == targetLight) && AppPreferences.themeMode != ThemeMode.SYSTEM
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(if (selected) accent else Color.Transparent)
+                                    .clickable {
+                                        AppPreferences.setDarkLightMode(targetLight)
+                                        triggerHaptic(haptic)
+                                    }
+                                    .padding(vertical = 8.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = if (selected) onAccent else textSecondary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = label,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) onAccent else textPrimary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        ThemeMode.entries.forEach { mode ->
+                        listOf(
+                            ThemeMode.SYSTEM to "Theo hệ thống",
+                            ThemeMode.CUSTOM to "Tuỳ chỉnh 4 màu"
+                        ).forEach { (mode, label) ->
                             val selected = AppPreferences.themeMode == mode
                             Box(
                                 modifier = appleGlassSurfaceModifier(
@@ -195,16 +250,17 @@ fun ThemeSettingsScreen(
                                     highlighted = selected
                                 )
                                     .clickable {
-                                        AppPreferences.themeMode = mode
-                                        if (mode != ThemeMode.CUSTOM) {
-                                            AppPreferences.activePresetId = mode.name.lowercase()
+                                        if (mode == ThemeMode.CUSTOM && AppPreferences.themeMode == ThemeMode.CUSTOM) {
+                                            AppPreferences.setDarkLightMode(isLight)
+                                        } else {
+                                            AppPreferences.themeMode = mode
                                         }
                                         triggerHaptic(haptic)
                                     }
                                     .padding(horizontal = 12.dp, vertical = 7.dp)
                             ) {
                                 Text(
-                                    text = mode.title,
+                                    text = label,
                                     fontSize = 12.5.sp,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                     color = if (selected && isLight) accent else textPrimary,
@@ -236,15 +292,16 @@ fun ThemeSettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(THEME_PRESETS, key = { it.id }) { preset ->
+                            val pal = preset.palette(isLight)
                             val active = AppPreferences.activePresetId == preset.id &&
-                                AppPreferences.themeMode == preset.mode
+                                AppPreferences.themeMode != ThemeMode.CUSTOM
                             Row(
                                 modifier = appleGlassSurfaceModifier(
                                     cornerRadius = 12.dp,
                                     highlighted = active
                                 )
                                     .clickable {
-                                        AppPreferences.applyPreset(preset)
+                                        AppPreferences.applyPreset(preset, isLight = isLight)
                                         triggerHaptic(haptic)
                                     }
                                     .padding(horizontal = 11.dp, vertical = 8.dp),
@@ -255,8 +312,8 @@ fun ThemeSettingsScreen(
                                     modifier = Modifier
                                         .size(16.dp)
                                         .clip(CircleShape)
-                                        .background(Color(preset.bgHex))
-                                        .border(2.5.dp, Color(preset.accentHex), CircleShape)
+                                        .background(Color(pal.bgHex))
+                                        .border(2.5.dp, Color(pal.accentHex), CircleShape)
                                 )
                                 Text(
                                     text = preset.name,
@@ -352,7 +409,7 @@ fun ThemeSettingsScreen(
                         ) {
                             if (isSyncingTheme) {
                                 CircularProgressIndicator(
-                                    color = Color.White,
+                                    color = onAccent,
                                     strokeWidth = 2.dp,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -360,13 +417,13 @@ fun ThemeSettingsScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Palette,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = onAccent,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "Lưu & đồng bộ giao diện",
-                                    color = Color.White,
+                                    color = onAccent,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1
@@ -446,6 +503,8 @@ fun ThemeSettingsScreen(
 @Composable
 private fun TaurusLiveThemePreviewCard(
     accent: Color,
+    accent2: Color,
+    onAccent: Color,
     bgColor: Color,
     surfaceColor: Color,
     surfaceElevated: Color,
@@ -560,7 +619,7 @@ private fun TaurusLiveThemePreviewCard(
                                 Brush.linearGradient(
                                     colors = listOf(
                                         accent.copy(alpha = 0.55f),
-                                        Color(0xFF1A1625),
+                                        accent2.copy(alpha = 0.25f),
                                         Color(0xFF0E0F14)
                                     )
                                 )
@@ -602,14 +661,14 @@ private fun TaurusLiveThemePreviewCard(
                                     Icon(
                                         imageVector = Icons.Rounded.PlayArrow,
                                         contentDescription = null,
-                                        tint = Color.White,
+                                        tint = onAccent,
                                         modifier = Modifier.size(12.dp)
                                     )
                                     Text(
                                         text = "Xem ngay",
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color.White
+                                        color = onAccent
                                     )
                                 }
                                 Row(
@@ -753,6 +812,7 @@ private fun TaurusLiveThemePreviewCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CustomThemeEditor(
     selectedSlot: Int,
@@ -764,7 +824,8 @@ private fun CustomThemeEditor(
 ) {
     val activeColorLong = when (selectedSlot) {
         0 -> AppPreferences.customAccentHex
-        1 -> AppPreferences.customBgHex
+        1 -> AppPreferences.customAccent2Hex
+        2 -> AppPreferences.customBgHex
         else -> AppPreferences.customSurfaceHex
     }
 
@@ -773,15 +834,17 @@ private fun CustomThemeEditor(
         AppPreferences.activePresetId = "custom"
         when (selectedSlot) {
             0 -> AppPreferences.customAccentHex = newHex
-            1 -> AppPreferences.customBgHex = newHex
+            1 -> AppPreferences.customAccent2Hex = newHex
+            2 -> AppPreferences.customBgHex = newHex
             else -> AppPreferences.customSurfaceHex = newHex
         }
     }
 
     val quickPalette = when (selectedSlot) {
-        0 -> listOf(0xFFFA2D48, 0xFFFF6448, 0xFF0A84FF, 0xFF5E5CE6, 0xFF30D158, 0xFFFF375F, 0xFFFFD60A)
-        1 -> listOf(0xFF121214, 0xFF000000, 0xFF0B1020, 0xFF0B1612, 0xFF1B1224, 0xFFF4F4F7, 0xFFFFFFFF)
-        else -> listOf(0xFF1C1C1E, 0xFF141416, 0xFF151C32, 0xFF14241D, 0xFF281B35, 0xFFFFFFFF, 0xFFE9ECF2)
+        0 -> listOf(0xFFE5482E, 0xFFF43F5E, 0xFFF97316, 0xFF34D399, 0xFF6366F1, 0xFFD4B84A, 0xFF9E7614)
+        1 -> listOf(0xFFF25A40, 0xFFFB7185, 0xFFFB923C, 0xFF10B981, 0xFF818CF8, 0xFFA1862A, 0xFF7A5A0D)
+        2 -> listOf(0xFF0A0A0C, 0xFF000000, 0xFF090B12, 0xFF090E0B, 0xFF15130B, 0xFFF5F2EB, 0xFFE6DCAD)
+        else -> listOf(0xFF121216, 0xFF0A0A0C, 0xFF111522, 0xFF111A14, 0xFF1F1C11, 0xFFFFFFFF, 0xFFEFE7C2)
     }
 
     val red = ((activeColorLong shr 16) and 0xFF).toInt()
@@ -799,7 +862,7 @@ private fun CustomThemeEditor(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Tuỳ chỉnh màu",
+                text = "Tuỳ chỉnh 4 màu",
                 fontSize = 14.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = textPrimary,
@@ -813,27 +876,28 @@ private fun CustomThemeEditor(
             )
         }
 
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             listOf(
                 0 to "Chủ đạo",
-                1 to "Màu nền",
-                2 to "Màu thẻ"
+                1 to "Nhấn phụ",
+                2 to "Màu nền",
+                3 to "Màu thẻ"
             ).forEach { (slotIdx, label) ->
                 val active = selectedSlot == slotIdx
                 val dotHex = when (slotIdx) {
                     0 -> AppPreferences.customAccentHex
-                    1 -> AppPreferences.customBgHex
+                    1 -> AppPreferences.customAccent2Hex
+                    2 -> AppPreferences.customBgHex
                     else -> AppPreferences.customSurfaceHex
                 }
                 Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .then(appleGlassSurfaceModifier(cornerRadius = 10.dp, highlighted = active))
+                    modifier = appleGlassSurfaceModifier(cornerRadius = 10.dp, highlighted = active)
                         .clickable { onSelectSlot(slotIdx) }
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {

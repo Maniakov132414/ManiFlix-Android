@@ -8,15 +8,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import bond.maniakov.maniflix.data.AppPreferences
+import bond.maniakov.maniflix.data.THEME_PRESETS
 import bond.maniakov.maniflix.data.ThemeMode
+import bond.maniakov.maniflix.data.ThemePalette
 
 object ManiFlixColors {
 
-    fun luminance(argb: Long): Float {
-        val r = ((argb shr 16) and 0xFF) / 255f
-        val g = ((argb shr 8) and 0xFF) / 255f
-        val b = (argb and 0xFF) / 255f
-        return 0.2126f * r + 0.7152f * g + 0.0722f * b
+    fun luminance(argb: Long): Float = AppPreferences.colorLuminance(argb)
+
+    @Composable
+    private fun systemPalette(): ThemePalette? {
+        val preset = AppPreferences.findPreset(AppPreferences.activePresetId)
+            ?: THEME_PRESETS.firstOrNull()
+        return preset?.palette(!isSystemInDarkTheme())
     }
 
     @Composable
@@ -24,36 +28,29 @@ object ManiFlixColors {
         ThemeMode.LIGHT -> true
         ThemeMode.DARK, ThemeMode.OLED -> false
         ThemeMode.SYSTEM -> !isSystemInDarkTheme()
-        ThemeMode.CUSTOM -> luminance(AppPreferences.customBgHex) > 0.55f
+        ThemeMode.CUSTOM -> luminance(AppPreferences.customBgHex) > 0.52f
     }
 
     @Composable
     fun background(): Color = when (AppPreferences.themeMode) {
-        ThemeMode.LIGHT -> Color(0xFFF4F4F7)
-        ThemeMode.DARK -> Color(0xFF121214)
         ThemeMode.OLED -> Color(0xFF000000)
-        ThemeMode.SYSTEM -> if (isSystemInDarkTheme()) Color(0xFF121214) else Color(0xFFF4F4F7)
-        ThemeMode.CUSTOM -> Color(AppPreferences.customBgHex)
+        ThemeMode.SYSTEM -> Color(systemPalette()?.bgHex ?: AppPreferences.customBgHex)
+        ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.CUSTOM -> Color(AppPreferences.customBgHex)
     }
 
     @Composable
     fun surface(): Color = when (AppPreferences.themeMode) {
-        ThemeMode.LIGHT -> Color(0xFFFFFFFF)
-        ThemeMode.DARK -> Color(0xFF1C1C1E)
-        ThemeMode.OLED -> Color(0xFF141416)
-        ThemeMode.SYSTEM -> if (isSystemInDarkTheme()) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
-        ThemeMode.CUSTOM -> Color(AppPreferences.customSurfaceHex)
+        ThemeMode.SYSTEM -> Color(systemPalette()?.surfaceHex ?: AppPreferences.customSurfaceHex)
+        ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.OLED, ThemeMode.CUSTOM -> Color(AppPreferences.customSurfaceHex)
     }
 
     @Composable
-    fun surfaceElevated(): Color = when (AppPreferences.themeMode) {
-        ThemeMode.LIGHT -> Color(0xFFE9E9EE)
-        ThemeMode.DARK -> Color(0xFF26262A)
-        ThemeMode.OLED -> Color(0xFF1E1E22)
-        ThemeMode.SYSTEM -> if (isSystemInDarkTheme()) Color(0xFF26262A) else Color(0xFFE9E9EE)
-        ThemeMode.CUSTOM -> {
-            val base = Color(AppPreferences.customSurfaceHex)
-            if (isLight()) lerp(base, Color.Black, 0.06f) else lerp(base, Color.White, 0.07f)
+    fun surfaceElevated(): Color {
+        val base = surface()
+        return if (isLight()) {
+            lerp(base, Color.Black, 0.06f)
+        } else {
+            lerp(base, Color.White, 0.07f)
         }
     }
 
@@ -71,35 +68,56 @@ object ManiFlixColors {
 
     fun background(oled: Boolean): Color =
         when (AppPreferences.themeMode) {
-            ThemeMode.LIGHT -> Color(0xFFF4F4F7)
             ThemeMode.OLED -> Color(0xFF000000)
-            ThemeMode.CUSTOM -> Color(AppPreferences.customBgHex)
-            else -> if (oled) Color(0xFF000000) else Color(0xFF121214)
+            else -> if (oled) Color(0xFF000000) else Color(AppPreferences.customBgHex)
         }
 
     fun surface(oled: Boolean): Color =
         when (AppPreferences.themeMode) {
-            ThemeMode.LIGHT -> Color(0xFFFFFFFF)
-            ThemeMode.OLED -> Color(0xFF141416)
-            ThemeMode.CUSTOM -> Color(AppPreferences.customSurfaceHex)
-            else -> if (oled) Color(0xFF141416) else Color(0xFF1C1C1E)
+            ThemeMode.OLED -> Color(AppPreferences.customSurfaceHex)
+            else -> if (oled) Color(0xFF0A0A0C) else Color(AppPreferences.customSurfaceHex)
         }
 
-    fun surfaceElevated(oled: Boolean): Color =
-        if (oled) Color(0xFF1E1E22) else Color(0xFF26262A)
-
-    fun accent(): Color =
-        if (AppPreferences.themeMode == ThemeMode.CUSTOM) {
-            Color(AppPreferences.customAccentHex)
+    fun surfaceElevated(oled: Boolean): Color {
+        val base = surface(oled)
+        return if (luminance(AppPreferences.customBgHex) > 0.52f) {
+            lerp(base, Color.Black, 0.06f)
         } else {
-            Color(AppPreferences.customAccentHex)
+            lerp(base, Color.White, 0.07f)
         }
+    }
+
+    @Composable
+    fun accentHex(): Long = when (AppPreferences.themeMode) {
+        ThemeMode.SYSTEM -> systemPalette()?.accentHex ?: AppPreferences.customAccentHex
+        else -> AppPreferences.customAccentHex
+    }
+
+    @Composable
+    fun accent2Hex(): Long = when (AppPreferences.themeMode) {
+        ThemeMode.SYSTEM -> systemPalette()?.accent2Hex ?: AppPreferences.customAccent2Hex
+        else -> AppPreferences.customAccent2Hex
+    }
+
+    @Composable
+    fun accent(): Color = Color(accentHex())
+
+    @Composable
+    fun accent2(): Color = Color(accent2Hex())
+
+    fun onAccent(hex: Long): Color =
+        if (luminance(hex) > 0.52f) Color(0xFF14120A) else Color.White
+
+    @Composable
+    fun onAccent(): Color = onAccent(accentHex())
 }
 
 @Composable
 fun ManiFlixTheme(content: @Composable () -> Unit) {
     val light = ManiFlixColors.isLight()
     val accent = ManiFlixColors.accent()
+    val accent2 = ManiFlixColors.accent2()
+    val onAccent = ManiFlixColors.onAccent()
     val bg = ManiFlixColors.background()
     val surface = ManiFlixColors.surface()
     val surfaceVariant = ManiFlixColors.surfaceElevated()
@@ -110,10 +128,10 @@ fun ManiFlixTheme(content: @Composable () -> Unit) {
     val colorScheme = if (light) {
         lightColorScheme(
             primary = accent,
-            onPrimary = Color.White,
-            secondary = accent,
-            onSecondary = Color.White,
-            tertiary = accent,
+            onPrimary = onAccent,
+            secondary = accent2,
+            onSecondary = onAccent,
+            tertiary = accent2,
             background = bg,
             onBackground = textPrimary,
             surface = surface,
@@ -126,10 +144,10 @@ fun ManiFlixTheme(content: @Composable () -> Unit) {
     } else {
         darkColorScheme(
             primary = accent,
-            onPrimary = Color.White,
-            secondary = accent,
-            onSecondary = Color.White,
-            tertiary = accent,
+            onPrimary = onAccent,
+            secondary = accent2,
+            onSecondary = onAccent,
+            tertiary = accent2,
             background = bg,
             onBackground = textPrimary,
             surface = surface,

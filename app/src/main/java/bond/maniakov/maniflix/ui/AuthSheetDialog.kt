@@ -154,12 +154,12 @@ fun AuthSheetDialog(
                     ) {
                         if (isBusy) {
                             CircularProgressIndicator(
-                                color = Color.White,
+                                color = ManiFlixColors.onAccent(),
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(18.dp)
                             )
                         } else {
-                            Text("Đồng bộ dữ liệu ngay", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text("Đồng bộ dữ liệu ngay", color = ManiFlixColors.onAccent(), fontWeight = FontWeight.SemiBold)
                         }
                     }
 
@@ -302,7 +302,7 @@ fun AuthSheetDialog(
                     ) {
                         if (isBusy) {
                             CircularProgressIndicator(
-                                color = Color.White,
+                                color = ManiFlixColors.onAccent(),
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -310,7 +310,7 @@ fun AuthSheetDialog(
                             Text(
                                 text = if (isRegisterMode) "Tạo tài khoản" else "Đăng nhập",
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color.White
+                                color = ManiFlixColors.onAccent()
                             )
                         }
                     }

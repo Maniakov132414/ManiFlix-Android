@@ -180,6 +180,7 @@ object AppState {
         syncThemeConfig(
             presetId = config.presetId,
             accentHex = config.accent,
+            accent2Hex = config.accent2,
             bgHex = config.bg,
             surfaceHex = config.surface
         )
@@ -188,26 +189,42 @@ object AppState {
     fun syncThemeConfig(
         presetId: String?,
         accentHex: String?,
+        accent2Hex: String? = null,
         bgHex: String?,
         surfaceHex: String?
     ) {
-        val pid = presetId?.trim().orEmpty()
-        if (pid.isNotEmpty() && pid != "custom") {
-            val preset = THEME_PRESETS.firstOrNull { it.id == pid }
+        val rawPid = presetId?.trim().orEmpty()
+        val normalizedPid = AppPreferences.normalizePresetId(rawPid).orEmpty()
+        val hasBg = !bgHex.isNullOrBlank()
+        val parsedBg = AppPreferences.parseColorHex(bgHex, AppPreferences.customBgHex)
+        val isLightFromBg = if (rawPid.equals("pure_light", ignoreCase = true) || rawPid.equals("light", ignoreCase = true)) {
+            true
+        } else if (hasBg) {
+            AppPreferences.colorLuminance(parsedBg) > 0.52f
+        } else {
+            false
+        }
+
+        if (normalizedPid.isNotEmpty() && normalizedPid != "custom") {
+            val preset = THEME_PRESETS.firstOrNull { it.id == normalizedPid }
             if (preset != null) {
-                AppPreferences.applyPreset(preset)
+                AppPreferences.applyPreset(preset, isLight = isLightFromBg)
                 return
             }
         }
         val nextAccent = AppPreferences.parseColorHex(accentHex, AppPreferences.customAccentHex)
-        val nextBg = AppPreferences.parseColorHex(bgHex, AppPreferences.customBgHex)
+        val nextAccent2 = AppPreferences.parseColorHex(
+            accent2Hex?.takeIf { it.isNotBlank() } ?: accentHex,
+            AppPreferences.customAccent2Hex
+        )
         val nextSurface = AppPreferences.parseColorHex(surfaceHex, AppPreferences.customSurfaceHex)
-        if (!accentHex.isNullOrBlank() || !bgHex.isNullOrBlank() || !surfaceHex.isNullOrBlank()) {
+        if (!accentHex.isNullOrBlank() || !accent2Hex.isNullOrBlank() || hasBg || !surfaceHex.isNullOrBlank()) {
             AppPreferences.themeMode = ThemeMode.CUSTOM
             AppPreferences.customAccentHex = nextAccent
-            AppPreferences.customBgHex = nextBg
+            AppPreferences.customAccent2Hex = nextAccent2
+            AppPreferences.customBgHex = parsedBg
             AppPreferences.customSurfaceHex = nextSurface
-            AppPreferences.activePresetId = pid.ifBlank { "custom" }
+            AppPreferences.activePresetId = rawPid.ifBlank { "custom" }
         }
     }
 
@@ -218,17 +235,19 @@ object AppState {
             return
         }
         val accentStr = AppPreferences.formatColorHex(AppPreferences.customAccentHex)
+        val accent2Str = AppPreferences.formatColorHex(AppPreferences.customAccent2Hex)
         val bgStr = AppPreferences.formatColorHex(AppPreferences.customBgHex)
         val surfaceStr = AppPreferences.formatColorHex(AppPreferences.customSurfaceHex)
         val effectivePresetId = when (AppPreferences.themeMode) {
             ThemeMode.CUSTOM -> presetId.ifBlank { "custom" }
-            else -> AppPreferences.activePresetId.ifBlank { AppPreferences.themeMode.name.lowercase() }
+            else -> AppPreferences.activePresetId.ifBlank { "noir_obsidian" }
         }
         try {
             val saved = ManiFlixApi.saveUserTheme(
                 token = token,
                 presetId = effectivePresetId,
                 accentHex = accentStr,
+                accent2Hex = accent2Str,
                 bgHex = bgStr,
                 surfaceHex = surfaceStr
             )

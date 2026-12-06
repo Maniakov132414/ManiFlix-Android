@@ -53,20 +53,15 @@ data class SubtitleTrackOption(
     val trackIndex: Int
 )
 
-enum class PlayerAspectMode(val title: String) {
-    FIT_SAFE("Gốc"),
-    RATIO_16_9("16:9"),
-    RATIO_4_3("4:3"),
-    RATIO_21_9("21:9"),
-    EDGE_FILL("Tràn viền");
-
-    val explicitRatio: Float?
-        get() = when (this) {
-            RATIO_16_9 -> 16f / 9f
-            RATIO_4_3 -> 4f / 3f
-            RATIO_21_9 -> 21f / 9f
-            FIT_SAFE, EDGE_FILL -> null
-        }
+enum class PlayerAspectMode(val title: String, val explicitRatio: Float?) {
+    FIT_SAFE("Gốc", null),
+    EDGE_FILL("Tràn viền", null),
+    STRETCH_FULL("Kéo đầy", null),
+    RATIO_16_9("16:9", 16f / 9f),
+    RATIO_18_9("18:9", 2f),
+    RATIO_21_9("21:9", 21f / 9f),
+    RATIO_4_3("4:3", 4f / 3f),
+    FREE_CUSTOM("Tự do", null)
 }
 
 object PlayerSessionHolder {
@@ -149,6 +144,14 @@ class PlayerEngine(
     var undoSkipTime by mutableStateOf<Double?>(null)
     var statusToast by mutableStateOf<String?>(null)
     var aspectMode by mutableStateOf(PlayerAspectMode.FIT_SAFE)
+    var customZoom by mutableFloatStateOf(AppPreferences.playerCustomZoom)
+        private set
+    var customScaleX by mutableFloatStateOf(AppPreferences.playerCustomScaleX)
+        private set
+    var customScaleY by mutableFloatStateOf(AppPreferences.playerCustomScaleY)
+        private set
+    var customAspectRatio by mutableFloatStateOf(AppPreferences.playerCustomAspectRatio)
+        private set
     var flipHorizontal by mutableStateOf(false)
     var flipVertical by mutableStateOf(false)
     var availableSubtitles by mutableStateOf<List<SubtitleTrackOption>>(emptyList())
@@ -754,6 +757,38 @@ class PlayerEngine(
 
     fun updateAspectMode(mode: PlayerAspectMode) {
         aspectMode = mode
+    }
+
+    fun updateCustomZoom(value: Float) {
+        val clamped = value.coerceIn(0.5f, 2.0f)
+        customZoom = clamped
+        AppPreferences.playerCustomZoom = clamped
+    }
+
+    fun updateCustomScaleX(value: Float) {
+        val clamped = value.coerceIn(0.5f, 2.0f)
+        customScaleX = clamped
+        AppPreferences.playerCustomScaleX = clamped
+    }
+
+    fun updateCustomScaleY(value: Float) {
+        val clamped = value.coerceIn(0.5f, 2.0f)
+        customScaleY = clamped
+        AppPreferences.playerCustomScaleY = clamped
+    }
+
+    fun updateCustomAspectRatio(value: Float) {
+        val normalized = if (value <= 0.05f) 0f else value.coerceIn(1.0f, 2.6f)
+        customAspectRatio = normalized
+        AppPreferences.playerCustomAspectRatio = normalized
+    }
+
+    fun resetCustomAspect() {
+        AppPreferences.resetCustomAspect()
+        customZoom = 1.0f
+        customScaleX = 1.0f
+        customScaleY = 1.0f
+        customAspectRatio = 0f
     }
 
     fun cycleAspectMode() {

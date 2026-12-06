@@ -136,14 +136,14 @@ fun UpdatePromptDialog(
                     Icon(
                         imageVector = Icons.Rounded.Download,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = ManiFlixColors.onAccent(),
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.size(6.dp))
                     Text(
                         text = "Tải bản cập nhật (.apk)",
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
+                        color = ManiFlixColors.onAccent(),
                         maxLines = 1
                     )
                 }

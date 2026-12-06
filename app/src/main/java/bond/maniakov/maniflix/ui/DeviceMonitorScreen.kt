@@ -388,14 +388,14 @@ fun DeviceMonitorScreen(
                         ) {
                             if (isManualTesting) {
                                 CircularProgressIndicator(
-                                    color = Color.White,
+                                    color = ManiFlixColors.onAccent(),
                                     strokeWidth = 2.dp,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "Đang đo...",
-                                    color = Color.White,
+                                    color = ManiFlixColors.onAccent(),
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1
@@ -404,13 +404,13 @@ fun DeviceMonitorScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Speed,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = ManiFlixColors.onAccent(),
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "Đo Speedtest Ngay",
-                                    color = Color.White,
+                                    color = ManiFlixColors.onAccent(),
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,

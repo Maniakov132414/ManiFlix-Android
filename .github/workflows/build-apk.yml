@@ -175,25 +175,25 @@ jobs:
           name: maniflix-apk
           path: dist/*.apk
 
-      - name: Publish GitHub Release v3.0.3
+      - name: Publish GitHub Release v3.0.5
         if: github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          NOTES="ManiFlix Native Android & Android TV v3.0.3 (Build 303)
-          - Bản này dùng khóa ký mới. Nếu đã cài v2.0.3, hãy lưu dữ liệu cần giữ trước khi gỡ bản cũ và cài lại. Gỡ ứng dụng sẽ xóa dữ liệu cục bộ.
-          - Giao diện dùng kích thước cửa sổ thực trên tablet, DeX và màn hình ngoài.
-          - Dùng lại bộ tải ảnh qua các lần tạo lại Activity và giảm tải ảnh trên thiết bị ít RAM.
+          NOTES="ManiFlix Native Android & Android TV v3.0.5 (Build 305)
+          - Thống nhất hệ thống giao diện Editorial Noir với 6 bảng màu (Chế độ Tối/Sáng), đồng bộ 4 màu và tự động tối ưu độ tương phản chữ trên nút nhấn.
+          - Trình phát hỗ trợ chỉnh tỉ lệ màn hình tự do: thu phóng 2 ngón tay, kéo giãn X/Y, chọn tỉ lệ khung hình tuỳ chỉnh và hỗ trợ điều khiển D-pad trên Android TV.
+          - Giữ nguyên bộ lọc danh mục mở rộng và cơ chế mở khoá nhanh trong Cài đặt.
           - Tệp cài đặt ManiFlix.apk và ManiFlix-AndroidTV.apk."
           for attempt in 1 2 3 4 5; do
-            if gh release view v3.0.3 >/dev/null 2>&1; then
-              if gh release upload v3.0.3 dist/*.apk --clobber && \
-                 gh release edit v3.0.3 --title "ManiFlix Android v3.0.3" --notes "$NOTES" --latest; then
+            if gh release view v3.0.5 >/dev/null 2>&1; then
+              if gh release upload v3.0.5 dist/*.apk --clobber && \
+                 gh release edit v3.0.5 --title "ManiFlix Android v3.0.5" --notes "$NOTES" --latest; then
                 exit 0
               fi
             else
-              if gh release create v3.0.3 dist/*.apk --title "ManiFlix Android v3.0.3" --notes "$NOTES" --latest; then
+              if gh release create v3.0.5 dist/*.apk --title "ManiFlix Android v3.0.5" --notes "$NOTES" --latest; then
                 exit 0
               fi
             fi

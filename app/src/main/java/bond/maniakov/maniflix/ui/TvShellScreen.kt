@@ -461,6 +461,7 @@ private fun TvActionPill(
     var isFocused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(targetValue = if (isFocused) 1.05f else 1f, label = "tvPillScale")
     val accent = ManiFlixColors.accent()
+    val onAccent = ManiFlixColors.onAccent()
     val surface = ManiFlixColors.surfaceElevated()
     val textPrimary = ManiFlixColors.textPrimary()
 
@@ -470,7 +471,7 @@ private fun TvActionPill(
         else -> surface
     }
     val borderCol = when {
-        isFocused -> if (primary) Color.White else accent
+        isFocused -> if (primary) onAccent else accent
         selected -> accent
         else -> ManiFlixColors.cardBorder()
     }
@@ -494,7 +495,7 @@ private fun TvActionPill(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (primary) Color.White else if (selected || isFocused) accent else textPrimary,
+                tint = if (primary) onAccent else if (selected || isFocused) accent else textPrimary,
                 modifier = Modifier.size(17.dp)
             )
         }
@@ -502,7 +503,7 @@ private fun TvActionPill(
             text = label,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (primary) Color.White else textPrimary,
+            color = if (primary) onAccent else textPrimary,
             maxLines = 1,
             softWrap = false
         )
@@ -1276,6 +1277,7 @@ private fun TvKeyboardKey(
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(targetValue = if (isFocused) 1.08f else 1f, label = "tvKeyScale")
+    val onAccent = ManiFlixColors.onAccent()
     Box(
         modifier = Modifier
             .graphicsLayer {
@@ -1286,7 +1288,7 @@ private fun TvKeyboardKey(
             .background(if (isFocused) accent else ManiFlixColors.surfaceElevated())
             .border(
                 width = if (isFocused) 2.dp else 0.7.dp,
-                color = if (isFocused) Color.White else ManiFlixColors.cardBorder(),
+                color = if (isFocused) onAccent else ManiFlixColors.cardBorder(),
                 shape = RoundedCornerShape(8.dp)
             )
             .onFocusChanged { isFocused = it.isFocused }
@@ -1298,7 +1300,7 @@ private fun TvKeyboardKey(
             text = label,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (isFocused) Color.White else textPrimary,
+            color = if (isFocused) onAccent else textPrimary,
             maxLines = 1
         )
     }
@@ -1831,6 +1833,7 @@ private fun TvSettingsPane() {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val isLight = ManiFlixColors.isLight()
             Text(
                 text = "Giao diện & Màu sắc",
                 fontSize = 15.sp,
@@ -1841,13 +1844,34 @@ private fun TvSettingsPane() {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                TvActionPill(
+                    label = "Chế độ Tối",
+                    selected = !isLight,
+                    onClick = {
+                        AppPreferences.setDarkLightMode(false)
+                        scope.launch { AppState.saveAndSyncTheme(AppPreferences.activePresetId) }
+                    }
+                )
+                TvActionPill(
+                    label = "Chế độ Sáng",
+                    selected = isLight,
+                    onClick = {
+                        AppPreferences.setDarkLightMode(true)
+                        scope.launch { AppState.saveAndSyncTheme(AppPreferences.activePresetId) }
+                    }
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 THEME_PRESETS.forEach { preset ->
                     val selected = AppPreferences.activePresetId == preset.id
                     TvActionPill(
                         label = preset.name,
                         selected = selected,
                         onClick = {
-                            AppPreferences.applyPreset(preset)
+                            AppPreferences.applyPreset(preset, isLight = isLight)
                             scope.launch { AppState.saveAndSyncTheme(preset.id) }
                         }
                     )

@@ -609,7 +609,7 @@ private fun DetailActionRow(
             Icon(
                 imageVector = Icons.Rounded.PlayArrow,
                 contentDescription = null,
-                tint = Color.White,
+                tint = ManiFlixColors.onAccent(),
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
@@ -617,7 +617,7 @@ private fun DetailActionRow(
                 text = playLabel,
                 fontSize = 14.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Color.White,
+                color = ManiFlixColors.onAccent(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

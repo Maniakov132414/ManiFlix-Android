@@ -19,6 +19,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -36,11 +39,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -104,6 +109,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -132,6 +138,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -145,6 +153,8 @@ import bond.maniakov.maniflix.data.SoundProfileMode
 import bond.maniakov.maniflix.ui.theme.ManiFlixColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
+import kotlin.math.roundToInt
 
 @kotlin.OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @OptIn(UnstableApi::class)
@@ -163,12 +173,14 @@ fun ManiFlixPlayerScreen(
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val accentColor = ManiFlixColors.accent()
+    val onAccentColor = ManiFlixColors.onAccent()
 
     var showControls by remember { mutableStateOf(true) }
     var isLocked by remember { mutableStateOf(false) }
     var showEpisodeDrawer by remember { mutableStateOf(false) }
     var showAudioDrawer by remember { mutableStateOf(false) }
     var showSubtitleDrawer by remember { mutableStateOf(false) }
+    var showAspectSheet by remember { mutableStateOf(false) }
 
     var isLongPressBoosting by remember { mutableStateOf(false) }
     var seekPulseText by remember { mutableStateOf<String?>(null) }
@@ -247,8 +259,8 @@ fun ManiFlixPlayerScreen(
         }
     }
 
-    LaunchedEffect(showControls, engine.isPlaying, isDraggingScrubber, interactionNonce, isLocked, isInPiP) {
-        if (showControls && engine.isPlaying && !isDraggingScrubber && !isInPiP) {
+    LaunchedEffect(showControls, engine.isPlaying, isDraggingScrubber, interactionNonce, isLocked, isInPiP, showAspectSheet) {
+        if (showControls && engine.isPlaying && !isDraggingScrubber && !isInPiP && !showAspectSheet) {
             delay(4_000L)
             showControls = false
         }
@@ -260,8 +272,8 @@ fun ManiFlixPlayerScreen(
         }
     }
 
-    LaunchedEffect(isInPiP, showControls, showEpisodeDrawer, showAudioDrawer, showSubtitleDrawer) {
-        if (!isInPiP && !showEpisodeDrawer && !showAudioDrawer && !showSubtitleDrawer) {
+    LaunchedEffect(isInPiP, showControls, showEpisodeDrawer, showAudioDrawer, showSubtitleDrawer, showAspectSheet) {
+        if (!isInPiP && !showEpisodeDrawer && !showAudioDrawer && !showSubtitleDrawer && !showAspectSheet) {
             if (showControls && isTvMode && !isLocked) {
                 runCatching { playPauseFocusRequester.requestFocus() }
             } else {
@@ -359,6 +371,7 @@ fun ManiFlixPlayerScreen(
                     }
                     AndroidKeyEvent.KEYCODE_BACK -> {
                         when {
+                            showAspectSheet -> { showAspectSheet = false; true }
                             showEpisodeDrawer -> { showEpisodeDrawer = false; true }
                             showAudioDrawer -> { showAudioDrawer = false; true }
                             showSubtitleDrawer -> { showSubtitleDrawer = false; true }
@@ -367,7 +380,7 @@ fun ManiFlixPlayerScreen(
                         }
                     }
                     else -> {
-                        if (showEpisodeDrawer || showAudioDrawer || showSubtitleDrawer) {
+                        if (showEpisodeDrawer || showAudioDrawer || showSubtitleDrawer || showAspectSheet) {
                             false
                         } else if (!showControls) {
                             when (code) {
@@ -428,38 +441,47 @@ fun ManiFlixPlayerScreen(
                 }
             }
     ) {
-        // Video surface (pure video in PiP, aspect & flip bound)
-        val explicitRatio = engine.aspectMode.explicitRatio
+        // Video surface (pure video in PiP, aspect, free zoom/scale & flip bound)
+        val explicitRatio = when (engine.aspectMode) {
+            PlayerAspectMode.FREE_CUSTOM -> engine.customAspectRatio.takeIf { it > 0f }
+            else -> engine.aspectMode.explicitRatio
+        }
         val resizeMode = when (engine.aspectMode) {
             PlayerAspectMode.FIT_SAFE -> AspectRatioFrameLayout.RESIZE_MODE_FIT
             PlayerAspectMode.EDGE_FILL -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            PlayerAspectMode.STRETCH_FULL,
             PlayerAspectMode.RATIO_16_9,
-            PlayerAspectMode.RATIO_4_3,
-            PlayerAspectMode.RATIO_21_9 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+            PlayerAspectMode.RATIO_18_9,
+            PlayerAspectMode.RATIO_21_9,
+            PlayerAspectMode.RATIO_4_3 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+            PlayerAspectMode.FREE_CUSTOM -> if (engine.customAspectRatio > 0f) {
+                AspectRatioFrameLayout.RESIZE_MODE_FILL
+            } else {
+                AspectRatioFrameLayout.RESIZE_MODE_FIT
+            }
         }
 
         BoxWithConstraints(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .clipToBounds(),
             contentAlignment = Alignment.Center
         ) {
             val containerRatio = if (maxHeight.value > 0f) maxWidth.value / maxHeight.value else 16f / 9f
-            val videoModifier = if (explicitRatio != null) {
-                val sized = if (containerRatio > explicitRatio) {
+            val baseVideoModifier = if (explicitRatio != null) {
+                if (containerRatio > explicitRatio) {
                     Modifier.fillMaxHeight().aspectRatio(explicitRatio)
                 } else {
                     Modifier.fillMaxWidth().aspectRatio(explicitRatio)
                 }
-                sized.graphicsLayer {
-                    scaleX = if (engine.flipHorizontal) -1f else 1f
-                    scaleY = if (engine.flipVertical) -1f else 1f
-                }
             } else {
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = if (engine.flipHorizontal) -1f else 1f
-                        scaleY = if (engine.flipVertical) -1f else 1f
-                    }
+                Modifier.fillMaxSize()
+            }
+            val finalScaleX = (if (engine.flipHorizontal) -1f else 1f) * (engine.customZoom * engine.customScaleX)
+            val finalScaleY = (if (engine.flipVertical) -1f else 1f) * (engine.customZoom * engine.customScaleY)
+            val videoModifier = baseVideoModifier.graphicsLayer {
+                scaleX = finalScaleX
+                scaleY = finalScaleY
             }
 
             AndroidView(
@@ -493,6 +515,28 @@ fun ManiFlixPlayerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .pointerInput(isLocked) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            var didPinch = false
+                            do {
+                                val event = awaitPointerEvent()
+                                val pressedCount = event.changes.count { it.pressed }
+                                if (!isLocked && pressedCount >= 2) {
+                                    val zoomChange = event.calculateZoom()
+                                    if (zoomChange != 1f && zoomChange.isFinite()) {
+                                        didPinch = true
+                                        gestureHudIcon = null
+                                        engine.updateCustomZoom((engine.customZoom * zoomChange).coerceIn(0.5f, 2.0f))
+                                    }
+                                    event.changes.forEach { it.consume() }
+                                }
+                            } while (event.changes.any { it.pressed })
+                            if (didPinch) {
+                                engine.showToast("Thu phóng: ${(engine.customZoom * 100f).roundToInt()}%")
+                            }
+                        }
+                    }
                     .pointerInput(isLocked, containerSize) {
                         detectTapGestures(
                             onPress = {
@@ -635,7 +679,7 @@ fun ManiFlixPlayerScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = accentColor),
                                 shape = CircleShape
                             ) {
-                                Text("Thử lại", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text("Thử lại", color = onAccentColor, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -1206,24 +1250,29 @@ fun ManiFlixPlayerScreen(
                                     }
                                 }
 
+                                val aspectBadge = if (engine.customZoom != 1f) {
+                                    "${engine.aspectMode.title} ${(engine.customZoom * 100f).roundToInt()}%"
+                                } else {
+                                    engine.aspectMode.title
+                                }
                                 GlassPill(
                                     clickable = true,
                                     horizontalPadding = 9.dp,
                                     onClick = {
-                                        engine.cycleAspectMode()
                                         bumpAutoHide()
                                         triggerHaptic()
+                                        showAspectSheet = true
                                     }
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.AspectRatio,
-                                        contentDescription = null,
+                                        contentDescription = "Chỉnh tỉ lệ màn hình",
                                         tint = Color.White,
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Spacer(Modifier.width(4.dp))
                                     Text(
-                                        text = engine.aspectMode.title,
+                                        text = aspectBadge,
                                         color = Color.White,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Medium,
@@ -1321,7 +1370,7 @@ fun ManiFlixPlayerScreen(
                                 label = { Text(sub.label, fontSize = 13.sp) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = accentColor,
-                                    selectedLabelColor = Color.White,
+                                    selectedLabelColor = onAccentColor,
                                     containerColor = Color.White.copy(alpha = 0.08f),
                                     labelColor = Color.White.copy(alpha = 0.9f)
                                 )
@@ -1337,7 +1386,7 @@ fun ManiFlixPlayerScreen(
                             label = { Text("Tắt phụ đề", fontSize = 13.sp) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = accentColor,
-                                selectedLabelColor = Color.White,
+                                selectedLabelColor = onAccentColor,
                                 containerColor = Color.White.copy(alpha = 0.08f),
                                 labelColor = Color.White.copy(alpha = 0.9f)
                             )
@@ -1400,7 +1449,7 @@ fun ManiFlixPlayerScreen(
                                 label = { Text(srv.serverName, fontSize = 12.sp) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = accentColor,
-                                    selectedLabelColor = Color.White,
+                                    selectedLabelColor = onAccentColor,
                                     containerColor = Color.White.copy(alpha = 0.08f),
                                     labelColor = Color.White.copy(alpha = 0.85f)
                                 )
@@ -1439,7 +1488,7 @@ fun ManiFlixPlayerScreen(
                             ) {
                                 Text(
                                     text = ep.name,
-                                    color = Color.White,
+                                    color = if (selected) onAccentColor else Color.White,
                                     fontSize = 12.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
@@ -1516,7 +1565,7 @@ fun ManiFlixPlayerScreen(
                             label = { Text(profile.title, fontSize = 12.sp) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = accentColor,
-                                selectedLabelColor = Color.White,
+                                selectedLabelColor = onAccentColor,
                                 containerColor = Color.White.copy(alpha = 0.08f),
                                 labelColor = Color.White
                             )
@@ -1549,7 +1598,21 @@ fun ManiFlixPlayerScreen(
 
                 HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
 
-                Text("Tỉ lệ & khung hình", fontSize = 13.sp, color = Color.White.copy(alpha = 0.7f))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Tỉ lệ & khung hình", fontSize = 13.sp, color = Color.White.copy(alpha = 0.7f))
+                    TextButton(
+                        onClick = {
+                            showAudioDrawer = false
+                            showAspectSheet = true
+                        }
+                    ) {
+                        Text("Chỉnh tự do…", color = accentColor, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PlayerAspectMode.entries.forEach { mode ->
                         FilterChip(
@@ -1558,7 +1621,7 @@ fun ManiFlixPlayerScreen(
                             label = { Text(mode.title, fontSize = 12.sp) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = accentColor,
-                                selectedLabelColor = Color.White,
+                                selectedLabelColor = onAccentColor,
                                 containerColor = Color.White.copy(alpha = 0.08f),
                                 labelColor = Color.White
                             )
@@ -1611,7 +1674,7 @@ fun ManiFlixPlayerScreen(
                         ) {
                             Text(
                                 text = label,
-                                color = Color.White,
+                                color = if (selected) onAccentColor else Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.Center,
@@ -1668,6 +1731,305 @@ fun ManiFlixPlayerScreen(
 
                 Spacer(Modifier.height(12.dp))
             }
+        }
+    }
+
+    // Compact Free Aspect Ratio Glass Sheet (Touch + Android TV D-pad)
+    if (showAspectSheet) {
+        Dialog(
+            onDismissRequest = { showAspectSheet = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 560.dp)
+                        .fillMaxWidth()
+                        .heightIn(max = 460.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0xE0141418))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Chỉnh tỉ lệ màn hình",
+                            color = Color.White,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AspectFocusablePill(
+                                label = "Đặt lại 100%",
+                                selected = false,
+                                accentColor = accentColor,
+                                onAccentColor = onAccentColor,
+                                onClick = {
+                                    engine.resetCustomAspect()
+                                    engine.showToast("Đã đặt lại 100%")
+                                    triggerHaptic()
+                                }
+                            )
+                            AspectFocusablePill(
+                                label = "Xong",
+                                selected = true,
+                                accentColor = accentColor,
+                                onAccentColor = onAccentColor,
+                                onClick = {
+                                    showAspectSheet = false
+                                    bumpAutoHide()
+                                }
+                            )
+                        }
+                    }
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        PlayerAspectMode.entries.forEach { mode ->
+                            AspectFocusablePill(
+                                label = mode.title,
+                                selected = engine.aspectMode == mode,
+                                accentColor = accentColor,
+                                onAccentColor = onAccentColor,
+                                onClick = {
+                                    engine.updateAspectMode(mode)
+                                    triggerHaptic()
+                                }
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+
+                    AspectAdjustRow(
+                        label = "Phóng to (Zoom)",
+                        valueText = "${(engine.customZoom * 100f).roundToInt()}%",
+                        value = engine.customZoom,
+                        valueRange = 0.5f..2.0f,
+                        accentColor = accentColor,
+                        onAccentColor = onAccentColor,
+                        onStep = { delta ->
+                            engine.updateCustomZoom(engine.customZoom + delta)
+                            triggerHaptic()
+                        },
+                        onValueChange = { engine.updateCustomZoom(it) }
+                    )
+
+                    AspectAdjustRow(
+                        label = "Kéo ngang (X)",
+                        valueText = "${(engine.customScaleX * 100f).roundToInt()}%",
+                        value = engine.customScaleX,
+                        valueRange = 0.5f..2.0f,
+                        accentColor = accentColor,
+                        onAccentColor = onAccentColor,
+                        onStep = { delta ->
+                            engine.updateCustomScaleX(engine.customScaleX + delta)
+                            triggerHaptic()
+                        },
+                        onValueChange = { engine.updateCustomScaleX(it) }
+                    )
+
+                    AspectAdjustRow(
+                        label = "Kéo dọc (Y)",
+                        valueText = "${(engine.customScaleY * 100f).roundToInt()}%",
+                        value = engine.customScaleY,
+                        valueRange = 0.5f..2.0f,
+                        accentColor = accentColor,
+                        onAccentColor = onAccentColor,
+                        onStep = { delta ->
+                            engine.updateCustomScaleY(engine.customScaleY + delta)
+                            triggerHaptic()
+                        },
+                        onValueChange = { engine.updateCustomScaleY(it) }
+                    )
+
+                    val effectiveRatioValue = if (engine.customAspectRatio > 0f) {
+                        engine.customAspectRatio
+                    } else {
+                        16f / 9f
+                    }
+                    val ratioDisplayText = if (engine.customAspectRatio <= 0f) {
+                        "Tự động"
+                    } else {
+                        "${String.format(Locale.US, "%.2f", engine.customAspectRatio)}:1"
+                    }
+                    AspectAdjustRow(
+                        label = "Tỉ lệ khung (W:H)",
+                        valueText = ratioDisplayText,
+                        value = effectiveRatioValue,
+                        valueRange = 1.0f..2.6f,
+                        accentColor = accentColor,
+                        onAccentColor = onAccentColor,
+                        onStep = { delta ->
+                            val base = if (engine.customAspectRatio > 0f) engine.customAspectRatio else (16f / 9f)
+                            engine.updateAspectMode(PlayerAspectMode.FREE_CUSTOM)
+                            engine.updateCustomAspectRatio((base + delta).coerceIn(1.0f, 2.6f))
+                            triggerHaptic()
+                        },
+                        onValueChange = { next ->
+                            engine.updateAspectMode(PlayerAspectMode.FREE_CUSTOM)
+                            engine.updateCustomAspectRatio(next)
+                        }
+                    )
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        listOf(
+                            0f to "Tự động",
+                            (4f / 3f) to "4:3",
+                            (16f / 9f) to "16:9",
+                            2.0f to "18:9",
+                            (21f / 9f) to "21:9",
+                            2.39f to "2.39:1"
+                        ).forEach { (ratio, label) ->
+                            val selected = if (ratio == 0f) {
+                                engine.customAspectRatio <= 0f
+                            } else {
+                                engine.aspectMode == PlayerAspectMode.FREE_CUSTOM &&
+                                    kotlin.math.abs(engine.customAspectRatio - ratio) < 0.02f
+                            }
+                            AspectFocusablePill(
+                                label = label,
+                                selected = selected,
+                                accentColor = accentColor,
+                                onAccentColor = onAccentColor,
+                                onClick = {
+                                    if (ratio == 0f) {
+                                        engine.updateCustomAspectRatio(0f)
+                                    } else {
+                                        engine.updateAspectMode(PlayerAspectMode.FREE_CUSTOM)
+                                        engine.updateCustomAspectRatio(ratio)
+                                    }
+                                    triggerHaptic()
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AspectFocusablePill(
+    label: String,
+    selected: Boolean,
+    accentColor: Color,
+    onAccentColor: Color,
+    onClick: () -> Unit
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val bg = when {
+        selected -> accentColor
+        isFocused -> Color.White.copy(alpha = 0.22f)
+        else -> Color.White.copy(alpha = 0.09f)
+    }
+    val borderColor = when {
+        isFocused -> Color.White
+        selected -> accentColor
+        else -> Color.White.copy(alpha = 0.16f)
+    }
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
+            .border(if (isFocused) 2.dp else 1.dp, borderColor, RoundedCornerShape(10.dp))
+            .onFocusChanged { isFocused = it.isFocused }
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (selected) onAccentColor else Color.White,
+            fontSize = 12.sp,
+            fontWeight = if (selected || isFocused) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
+private fun AspectAdjustRow(
+    label: String,
+    valueText: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    accentColor: Color,
+    onAccentColor: Color,
+    onStep: (Float) -> Unit,
+    onValueChange: (Float) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color.White.copy(alpha = 0.88f)
+            )
+            Text(
+                text = valueText,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = accentColor
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            AspectFocusablePill(
+                label = "-5%",
+                selected = false,
+                accentColor = accentColor,
+                onAccentColor = onAccentColor,
+                onClick = { onStep(-0.05f) }
+            )
+            Slider(
+                value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+                onValueChange = onValueChange,
+                valueRange = valueRange,
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = accentColor,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.24f)
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(28.dp)
+            )
+            AspectFocusablePill(
+                label = "+5%",
+                selected = false,
+                accentColor = accentColor,
+                onAccentColor = onAccentColor,
+                onClick = { onStep(0.05f) }
+            )
         }
     }
 }

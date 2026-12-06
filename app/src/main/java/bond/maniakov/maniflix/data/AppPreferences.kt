@@ -31,63 +31,118 @@ enum class ThemeMode(val title: String) {
     CUSTOM("Tuỳ chỉnh")
 }
 
-data class ThemePresetItem(
-    val id: String,
-    val name: String,
-    val mode: ThemeMode,
+data class ThemePalette(
     val accentHex: Long,
+    val accent2Hex: Long,
     val bgHex: Long,
     val surfaceHex: Long
 )
 
+data class ThemePresetItem(
+    val id: String,
+    val name: String,
+    val dark: ThemePalette,
+    val light: ThemePalette
+) {
+    fun palette(isLight: Boolean): ThemePalette = if (isLight) light else dark
+}
+
 val THEME_PRESETS: List<ThemePresetItem> = listOf(
     ThemePresetItem(
-        id = "crimson_violet",
-        name = "ManiFlix Mặc Định",
-        mode = ThemeMode.DARK,
-        accentHex = 0xFFE11D48,
-        bgHex = 0xFF0B0F19,
-        surfaceHex = 0xFF0F172A
+        id = "noir_obsidian",
+        name = "Editorial Noir",
+        dark = ThemePalette(
+            accentHex = 0xFFE5482E,
+            accent2Hex = 0xFFF25A40,
+            bgHex = 0xFF0A0A0C,
+            surfaceHex = 0xFF121216
+        ),
+        light = ThemePalette(
+            accentHex = 0xFFD9381E,
+            accent2Hex = 0xFFB91C1C,
+            bgHex = 0xFFF5F2EB,
+            surfaceHex = 0xFFFFFFFF
+        )
     ),
     ThemePresetItem(
-        id = "netflix_oled",
-        name = "Rạp Đen OLED",
-        mode = ThemeMode.OLED,
-        accentHex = 0xFFE50914,
-        bgHex = 0xFF050507,
-        surfaceHex = 0xFF0D0D12
+        id = "noir_crimson",
+        name = "Noir Crimson",
+        dark = ThemePalette(
+            accentHex = 0xFFF43F5E,
+            accent2Hex = 0xFFFB7185,
+            bgHex = 0xFF0B080B,
+            surfaceHex = 0xFF151015
+        ),
+        light = ThemePalette(
+            accentHex = 0xFFE11D48,
+            accent2Hex = 0xFFBE123C,
+            bgHex = 0xFFFDF2F4,
+            surfaceHex = 0xFFFFFFFF
+        )
     ),
     ThemePresetItem(
-        id = "midnight_indigo",
-        name = "Đêm Xanh Indigo",
-        mode = ThemeMode.CUSTOM,
-        accentHex = 0xFF5E5CE6,
-        bgHex = 0xFF0B1020,
-        surfaceHex = 0xFF151C32
+        id = "noir_oled",
+        name = "Cinema OLED",
+        dark = ThemePalette(
+            accentHex = 0xFFF97316,
+            accent2Hex = 0xFFFB923C,
+            bgHex = 0xFF000000,
+            surfaceHex = 0xFF0A0A0C
+        ),
+        light = ThemePalette(
+            accentHex = 0xFFEA580C,
+            accent2Hex = 0xFFC2410C,
+            bgHex = 0xFFFAFAF9,
+            surfaceHex = 0xFFFFFFFF
+        )
     ),
     ThemePresetItem(
-        id = "emerald_aurora",
-        name = "Lục Bảo Cực Quang",
-        mode = ThemeMode.CUSTOM,
-        accentHex = 0xFF10B981,
-        bgHex = 0xFF06120F,
-        surfaceHex = 0xFF0B1D19
+        id = "noir_matcha",
+        name = "Matcha Noir",
+        dark = ThemePalette(
+            accentHex = 0xFF34D399,
+            accent2Hex = 0xFF10B981,
+            bgHex = 0xFF090E0B,
+            surfaceHex = 0xFF111A14
+        ),
+        light = ThemePalette(
+            accentHex = 0xFF059669,
+            accent2Hex = 0xFF047857,
+            bgHex = 0xFFF0F7F2,
+            surfaceHex = 0xFFFFFFFF
+        )
     ),
     ThemePresetItem(
-        id = "cyber_rose",
-        name = "Cyberpunk Rose",
-        mode = ThemeMode.CUSTOM,
-        accentHex = 0xFFFF2D55,
-        bgHex = 0xFF140818,
-        surfaceHex = 0xFF221029
+        id = "noir_indigo",
+        name = "Midnight Noir",
+        dark = ThemePalette(
+            accentHex = 0xFF6366F1,
+            accent2Hex = 0xFF818CF8,
+            bgHex = 0xFF090B12,
+            surfaceHex = 0xFF111522
+        ),
+        light = ThemePalette(
+            accentHex = 0xFF4F46E5,
+            accent2Hex = 0xFF4338CA,
+            bgHex = 0xFFF3F5FC,
+            surfaceHex = 0xFFFFFFFF
+        )
     ),
     ThemePresetItem(
-        id = "pure_light",
-        name = "Trắng Tinh Khôi",
-        mode = ThemeMode.LIGHT,
-        accentHex = 0xFFE11D48,
-        bgHex = 0xFFF4F5F8,
-        surfaceHex = 0xFFFFFFFF
+        id = "noir_backrooms",
+        name = "Backrooms (Level 0)",
+        dark = ThemePalette(
+            accentHex = 0xFFD4B84A,
+            accent2Hex = 0xFFA1862A,
+            bgHex = 0xFF15130B,
+            surfaceHex = 0xFF1F1C11
+        ),
+        light = ThemePalette(
+            accentHex = 0xFF9E7614,
+            accent2Hex = 0xFF7A5A0D,
+            bgHex = 0xFFE6DCAD,
+            surfaceHex = 0xFFEFE7C2
+        )
     )
 )
 
@@ -119,9 +174,14 @@ object AppPreferences {
     private const val KEY_OLED = "pref.oledBlack"
     private const val KEY_THEME_MODE = "pref.themeMode"
     private const val KEY_CUSTOM_ACCENT = "pref.customAccentHex"
+    private const val KEY_CUSTOM_ACCENT2 = "pref.customAccent2Hex"
     private const val KEY_CUSTOM_BG = "pref.customBgHex"
     private const val KEY_CUSTOM_SURFACE = "pref.customSurfaceHex"
     private const val KEY_ACTIVE_PRESET = "pref.activePresetId"
+    private const val KEY_PLAYER_CUSTOM_ZOOM = "pref.playerCustomZoom"
+    private const val KEY_PLAYER_CUSTOM_SCALE_X = "pref.playerCustomScaleX"
+    private const val KEY_PLAYER_CUSTOM_SCALE_Y = "pref.playerCustomScaleY"
+    private const val KEY_PLAYER_CUSTOM_ASPECT_RATIO = "pref.playerCustomAspectRatio"
     private const val KEY_AMBIENT = "pref.ambientArtwork"
     private const val KEY_GRID_COLS = "pref.gridColumnsPhone"
     private const val KEY_HAPTICS = "pref.hapticsEnabled"
@@ -147,9 +207,11 @@ object AppPreferences {
         set(value) {
             _accentPreset = value
             _customAccentHex = value.colorHex
+            _customAccent2Hex = value.colorHex
             prefs?.edit()
                 ?.putString(KEY_ACCENT, value.name)
                 ?.putLong(KEY_CUSTOM_ACCENT, value.colorHex)
+                ?.putLong(KEY_CUSTOM_ACCENT2, value.colorHex)
                 ?.apply()
         }
 
@@ -172,7 +234,7 @@ object AppPreferences {
                 ?.apply()
         }
 
-    private var _customAccentHex by mutableLongStateOf(0xFFFA2D48)
+    private var _customAccentHex by mutableLongStateOf(0xFFE5482E)
     var customAccentHex: Long
         get() = _customAccentHex
         set(value) {
@@ -181,7 +243,16 @@ object AppPreferences {
             prefs?.edit()?.putLong(KEY_CUSTOM_ACCENT, opaque)?.apply()
         }
 
-    private var _customBgHex by mutableLongStateOf(0xFF121214)
+    private var _customAccent2Hex by mutableLongStateOf(0xFFF25A40)
+    var customAccent2Hex: Long
+        get() = _customAccent2Hex
+        set(value) {
+            val opaque = value or 0xFF000000L
+            _customAccent2Hex = opaque
+            prefs?.edit()?.putLong(KEY_CUSTOM_ACCENT2, opaque)?.apply()
+        }
+
+    private var _customBgHex by mutableLongStateOf(0xFF0A0A0C)
     var customBgHex: Long
         get() = _customBgHex
         set(value) {
@@ -190,7 +261,7 @@ object AppPreferences {
             prefs?.edit()?.putLong(KEY_CUSTOM_BG, opaque)?.apply()
         }
 
-    private var _customSurfaceHex by mutableLongStateOf(0xFF1C1C1E)
+    private var _customSurfaceHex by mutableLongStateOf(0xFF121216)
     var customSurfaceHex: Long
         get() = _customSurfaceHex
         set(value) {
@@ -199,12 +270,48 @@ object AppPreferences {
             prefs?.edit()?.putLong(KEY_CUSTOM_SURFACE, opaque)?.apply()
         }
 
-    private var _activePresetId by mutableStateOf("apple-dark")
+    private var _activePresetId by mutableStateOf("noir_obsidian")
     var activePresetId: String
         get() = _activePresetId
         set(value) {
             _activePresetId = value
             prefs?.edit()?.putString(KEY_ACTIVE_PRESET, value)?.apply()
+        }
+
+    private var _playerCustomZoom by mutableFloatStateOf(1.0f)
+    var playerCustomZoom: Float
+        get() = _playerCustomZoom
+        set(value) {
+            val clamped = value.coerceIn(0.5f, 2.0f)
+            _playerCustomZoom = clamped
+            prefs?.edit()?.putFloat(KEY_PLAYER_CUSTOM_ZOOM, clamped)?.apply()
+        }
+
+    private var _playerCustomScaleX by mutableFloatStateOf(1.0f)
+    var playerCustomScaleX: Float
+        get() = _playerCustomScaleX
+        set(value) {
+            val clamped = value.coerceIn(0.5f, 2.0f)
+            _playerCustomScaleX = clamped
+            prefs?.edit()?.putFloat(KEY_PLAYER_CUSTOM_SCALE_X, clamped)?.apply()
+        }
+
+    private var _playerCustomScaleY by mutableFloatStateOf(1.0f)
+    var playerCustomScaleY: Float
+        get() = _playerCustomScaleY
+        set(value) {
+            val clamped = value.coerceIn(0.5f, 2.0f)
+            _playerCustomScaleY = clamped
+            prefs?.edit()?.putFloat(KEY_PLAYER_CUSTOM_SCALE_Y, clamped)?.apply()
+        }
+
+    private var _playerCustomAspectRatio by mutableFloatStateOf(0f)
+    var playerCustomAspectRatio: Float
+        get() = _playerCustomAspectRatio
+        set(value) {
+            val normalized = if (value <= 0.05f) 0f else value.coerceIn(1.0f, 2.6f)
+            _playerCustomAspectRatio = normalized
+            prefs?.edit()?.putFloat(KEY_PLAYER_CUSTOM_ASPECT_RATIO, normalized)?.apply()
         }
 
     val oledBlackEnabled: Boolean
@@ -352,6 +459,8 @@ object AppPreferences {
 
         _accentPreset = parseEnum(sp.getString(KEY_ACCENT, null), AccentPreset.CRIMSON)
         _surfaceStyle = parseEnum(sp.getString(KEY_SURFACE, null), SurfaceStyle.ADAPTIVE)
+        val defaultObsidian = THEME_PRESETS.first()
+        val rawPreset = sp.getString(KEY_ACTIVE_PRESET, null)?.trim().orEmpty()
         val savedThemeRaw = sp.getString(KEY_THEME_MODE, null)
         _themeMode = if (savedThemeRaw != null) {
             parseEnum(savedThemeRaw, ThemeMode.DARK)
@@ -360,10 +469,45 @@ object AppPreferences {
         } else {
             ThemeMode.DARK
         }
-        _customAccentHex = sp.getLong(KEY_CUSTOM_ACCENT, _accentPreset.colorHex) or 0xFF000000L
-        _customBgHex = sp.getLong(KEY_CUSTOM_BG, 0xFF121214) or 0xFF000000L
-        _customSurfaceHex = sp.getLong(KEY_CUSTOM_SURFACE, 0xFF1C1C1E) or 0xFF000000L
-        _activePresetId = sp.getString(KEY_ACTIVE_PRESET, "apple-dark").orEmpty().ifBlank { "apple-dark" }
+
+        val migratedLegacy = migrateLegacyPreset(rawPreset)
+        if (rawPreset.isEmpty()) {
+            applyPreset(defaultObsidian, isLight = _themeMode == ThemeMode.LIGHT)
+        } else if (migratedLegacy != null) {
+            val (preset, forceLight) = migratedLegacy
+            val useLight = forceLight || _themeMode == ThemeMode.LIGHT
+            applyPreset(preset, isLight = useLight)
+        } else {
+            val matched = findPreset(rawPreset)
+            val fallbackPalette = (matched ?: defaultObsidian).palette(_themeMode == ThemeMode.LIGHT)
+            _activePresetId = matched?.id ?: rawPreset
+            _customAccentHex = if (sp.contains(KEY_CUSTOM_ACCENT)) {
+                sp.getLong(KEY_CUSTOM_ACCENT, fallbackPalette.accentHex) or 0xFF000000L
+            } else {
+                fallbackPalette.accentHex
+            }
+            _customAccent2Hex = if (sp.contains(KEY_CUSTOM_ACCENT2)) {
+                sp.getLong(KEY_CUSTOM_ACCENT2, fallbackPalette.accent2Hex) or 0xFF000000L
+            } else {
+                fallbackPalette.accent2Hex
+            }
+            _customBgHex = if (sp.contains(KEY_CUSTOM_BG)) {
+                sp.getLong(KEY_CUSTOM_BG, fallbackPalette.bgHex) or 0xFF000000L
+            } else {
+                fallbackPalette.bgHex
+            }
+            _customSurfaceHex = if (sp.contains(KEY_CUSTOM_SURFACE)) {
+                sp.getLong(KEY_CUSTOM_SURFACE, fallbackPalette.surfaceHex) or 0xFF000000L
+            } else {
+                fallbackPalette.surfaceHex
+            }
+        }
+
+        _playerCustomZoom = sp.getFloat(KEY_PLAYER_CUSTOM_ZOOM, 1.0f).coerceIn(0.5f, 2.0f)
+        _playerCustomScaleX = sp.getFloat(KEY_PLAYER_CUSTOM_SCALE_X, 1.0f).coerceIn(0.5f, 2.0f)
+        _playerCustomScaleY = sp.getFloat(KEY_PLAYER_CUSTOM_SCALE_Y, 1.0f).coerceIn(0.5f, 2.0f)
+        val rawCustomRatio = sp.getFloat(KEY_PLAYER_CUSTOM_ASPECT_RATIO, 0f)
+        _playerCustomAspectRatio = if (rawCustomRatio <= 0.05f) 0f else rawCustomRatio.coerceIn(1.0f, 2.6f)
         _ambientArtworkEnabled = sp.getBoolean(KEY_AMBIENT, true)
         val cols = sp.getInt(KEY_GRID_COLS, 3)
         _gridColumnsPhone = if (cols == 2 || cols == 3) cols else 3
@@ -390,16 +534,84 @@ object AppPreferences {
         _hasCompletedLanguageSetup = sp.getBoolean(KEY_LANG_SETUP_DONE, false)
     }
 
-    fun applyPreset(preset: ThemePresetItem) {
-        themeMode = preset.mode
-        customAccentHex = preset.accentHex
-        customBgHex = preset.bgHex
-        customSurfaceHex = preset.surfaceHex
+    fun findPreset(id: String?): ThemePresetItem? {
+        val normalized = normalizePresetId(id) ?: return null
+        return THEME_PRESETS.firstOrNull { it.id == normalized }
+    }
+
+    fun normalizePresetId(rawId: String?): String? {
+        val pid = rawId?.trim()?.lowercase().orEmpty()
+        if (pid.isEmpty()) return null
+        return when (pid) {
+            "crimson_violet", "apple-dark", "pure_light", "dark", "light", "system" -> "noir_obsidian"
+            "netflix_oled", "oled" -> "noir_oled"
+            "midnight_indigo" -> "noir_indigo"
+            "emerald_aurora" -> "noir_matcha"
+            "cyber_rose" -> "noir_crimson"
+            else -> pid
+        }
+    }
+
+    private fun migrateLegacyPreset(rawId: String): Pair<ThemePresetItem, Boolean>? {
+        val pid = rawId.trim().lowercase()
+        val (targetId, forceLight) = when (pid) {
+            "crimson_violet", "apple-dark", "dark" -> "noir_obsidian" to false
+            "pure_light", "light" -> "noir_obsidian" to true
+            "netflix_oled", "oled" -> "noir_oled" to false
+            "midnight_indigo" -> "noir_indigo" to false
+            "emerald_aurora" -> "noir_matcha" to false
+            "cyber_rose" -> "noir_crimson" to false
+            else -> return null
+        }
+        val preset = THEME_PRESETS.firstOrNull { it.id == targetId } ?: return null
+        return preset to forceLight
+    }
+
+    fun applyPreset(preset: ThemePresetItem, isLight: Boolean = (themeMode == ThemeMode.LIGHT)) {
+        val palette = preset.palette(isLight)
+        themeMode = when {
+            isLight -> ThemeMode.LIGHT
+            preset.id == "noir_oled" -> ThemeMode.OLED
+            else -> ThemeMode.DARK
+        }
+        customAccentHex = palette.accentHex
+        customAccent2Hex = palette.accent2Hex
+        customBgHex = palette.bgHex
+        customSurfaceHex = palette.surfaceHex
         activePresetId = preset.id
-        AccentPreset.entries.firstOrNull { it.colorHex == (preset.accentHex or 0xFF000000L) }?.let { match ->
+        AccentPreset.entries.firstOrNull { it.colorHex == (palette.accentHex or 0xFF000000L) }?.let { match ->
             _accentPreset = match
             prefs?.edit()?.putString(KEY_ACCENT, match.name)?.apply()
         }
+    }
+
+    fun setDarkLightMode(isLight: Boolean) {
+        val matched = findPreset(activePresetId)
+        if (matched != null) {
+            applyPreset(matched, isLight = isLight)
+            return
+        }
+        val fallback = THEME_PRESETS.first().palette(isLight)
+        val bgIsCurrentlyLight = colorLuminance(customBgHex) > 0.52f
+        themeMode = if (isLight) ThemeMode.LIGHT else ThemeMode.DARK
+        if (bgIsCurrentlyLight != isLight) {
+            customBgHex = fallback.bgHex
+            customSurfaceHex = fallback.surfaceHex
+        }
+    }
+
+    fun colorLuminance(argb: Long): Float {
+        val r = ((argb shr 16) and 0xFF) / 255f
+        val g = ((argb shr 8) and 0xFF) / 255f
+        val b = (argb and 0xFF) / 255f
+        return 0.2126f * r + 0.7152f * g + 0.0722f * b
+    }
+
+    fun resetCustomAspect() {
+        playerCustomZoom = 1.0f
+        playerCustomScaleX = 1.0f
+        playerCustomScaleY = 1.0f
+        playerCustomAspectRatio = 0f
     }
 
     fun formatColorHex(argb: Long): String {
@@ -415,13 +627,11 @@ object AppPreferences {
     }
 
     fun resetToDefaults() {
-        accentPreset = AccentPreset.CRIMSON
         surfaceStyle = SurfaceStyle.ADAPTIVE
-        themeMode = ThemeMode.DARK
-        customAccentHex = 0xFFFA2D48
-        customBgHex = 0xFF121214
-        customSurfaceHex = 0xFF1C1C1E
-        activePresetId = "apple-dark"
+        _accentPreset = AccentPreset.CRIMSON
+        prefs?.edit()?.putString(KEY_ACCENT, AccentPreset.CRIMSON.name)?.apply()
+        applyPreset(THEME_PRESETS.first(), isLight = false)
+        resetCustomAspect()
         ambientArtworkEnabled = true
         gridColumnsPhone = 3
         hapticsEnabled = true
