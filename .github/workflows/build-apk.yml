@@ -122,6 +122,8 @@ jobs:
 
           MOBILE_BADGING=$("$AAPT2" dump badging "dist/ManiFlix.apk")
           TV_BADGING=$("$AAPT2" dump badging "dist/ManiFlix-AndroidTV.apk")
+          MOBILE_MANIFEST=$("$AAPT2" dump xmltree "dist/ManiFlix.apk" --file AndroidManifest.xml)
+          TV_MANIFEST=$("$AAPT2" dump xmltree "dist/ManiFlix-AndroidTV.apk" --file AndroidManifest.xml)
           echo "=== Mobile package ==="
           echo "$MOBILE_BADGING" | grep -E "package:|application-label:|launchable-activity" || true
           echo "=== TV package ==="
@@ -129,10 +131,13 @@ jobs:
 
           echo "$MOBILE_BADGING" | grep -q "name='bond.maniakov.maniflix'"
           echo "$MOBILE_BADGING" | grep -q "application-label:'ManiFlix'"
+          echo "$MOBILE_MANIFEST" | grep -q "MainActivityDefault"
+          echo "$MOBILE_MANIFEST" | grep -q "android.intent.category.LAUNCHER"
           echo "$TV_BADGING" | grep -q "name='bond.maniakov.maniflix.tv'"
           echo "$TV_BADGING" | grep -q "application-label:'ManiFlix TV'"
-          echo "$TV_BADGING" | grep -q "leanback-launchable-activity"
-          echo "$TV_BADGING" | grep -q "banner='"
+          echo "$TV_MANIFEST" | grep -q "MainActivityDefault"
+          echo "$TV_MANIFEST" | grep -q "android.intent.category.LEANBACK_LAUNCHER"
+          echo "$TV_MANIFEST" | grep -q "banner("
 
           python3 - << 'PY'
           import hashlib
