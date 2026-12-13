@@ -67,7 +67,7 @@ object ManiFlixApi {
     private const val READ_TIMEOUT_SEC = 18L
     private const val WRITE_TIMEOUT_SEC = 18L
     private const val DISK_CACHE_BYTES = 64L * 1024L * 1024L
-    private const val USER_AGENT = "ManiFlix-Android/3.2.1"
+    private const val USER_AGENT = "ManiFlix-Android/3.3.0"
 
     private const val CF_PING_URL = "https://speed.cloudflare.com/__down?bytes=0"
     private const val CF_DOWN_5MB_URL = "https://speed.cloudflare.com/__down?bytes=5000000"
@@ -1180,7 +1180,7 @@ object ManiFlixApi {
         }
     }
 
-    private fun parseMovieList(arr: JSONArray?): List<MovieItem> {
+    internal fun parseMovieList(arr: JSONArray?): List<MovieItem> {
         if (arr == null) return emptyList()
         val list = ArrayList<MovieItem>(arr.length())
         for (i in 0 until arr.length()) {

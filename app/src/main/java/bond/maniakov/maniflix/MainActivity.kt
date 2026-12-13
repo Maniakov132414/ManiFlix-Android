@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.sp
 import bond.maniakov.maniflix.data.AppPreferences
 import bond.maniakov.maniflix.data.AppState
 import bond.maniakov.maniflix.data.CustomFontManager
+import bond.maniakov.maniflix.data.SeasonalThemeManager
 import bond.maniakov.maniflix.data.UpdateManager
 import bond.maniakov.maniflix.model.MovieItem
 import bond.maniakov.maniflix.player.ManiFlixPlayerScreen
@@ -92,8 +93,8 @@ import bond.maniakov.maniflix.ui.AdminScreen
 import bond.maniakov.maniflix.ui.AuthSheetDialog
 import bond.maniakov.maniflix.ui.CachedPosterImage
 import bond.maniakov.maniflix.ui.DiscoverScreen
-import bond.maniakov.maniflix.ui.KineticSlashBadge
 import bond.maniakov.maniflix.ui.LibraryScreen
+import bond.maniakov.maniflix.ui.ManiFlixBrandBadge
 import bond.maniakov.maniflix.ui.MovieDetailScreen
 import bond.maniakov.maniflix.ui.SecretCatalogScreen
 import bond.maniakov.maniflix.ui.SearchScreen
@@ -116,6 +117,8 @@ class MainActivity : ComponentActivity() {
         AppPreferences.init(applicationContext)
         CustomFontManager.init(applicationContext)
         AppState.init(applicationContext)
+        SeasonalThemeManager.init(applicationContext)
+        SeasonalThemeManager.refresh(force = true)
         AppState.onLaunchInternalPlayer = { ctx, movie, servers, serverIdx, episodeIdx, resumeSec ->
             PlayerSessionHolder.open(ctx, movie, servers, serverIdx, episodeIdx, resumeSec)
         }
@@ -149,6 +152,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        SeasonalThemeManager.refresh()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -331,7 +339,7 @@ private fun RootScaffold(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    KineticSlashBadge(size = 32.dp)
+                    ManiFlixBrandBadge(size = 32.dp)
                     Spacer(modifier = Modifier.height(6.dp))
                     visibleTabs.forEach { tab ->
                         val selected = selectedTab == tab

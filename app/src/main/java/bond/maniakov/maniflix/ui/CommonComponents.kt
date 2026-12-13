@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,17 +60,22 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import bond.maniakov.maniflix.R
 import bond.maniakov.maniflix.data.AppPreferences
 import bond.maniakov.maniflix.data.AppState
 import bond.maniakov.maniflix.data.ManiFlixApi
+import bond.maniakov.maniflix.data.SeasonalThemeManager
 import bond.maniakov.maniflix.data.SurfaceStyle
 import bond.maniakov.maniflix.model.MovieItem
 import bond.maniakov.maniflix.ui.theme.ManiFlixColors
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -221,6 +227,134 @@ fun formatCommentTimeAgo(timestampMs: Long): String {
         diffSec < 3600L -> "${diffSec / 60L} phút trước"
         diffSec < 86_400L -> "${diffSec / 3600L} giờ trước"
         else -> "${diffSec / 86_400L} ngày trước"
+    }
+}
+
+@Composable
+fun ManiFlixBrandBadge(
+    modifier: Modifier = Modifier,
+    size: Dp = 30.dp
+) {
+    val context = LocalContext.current
+    val shape = RoundedCornerShape((size.value * 0.26f).dp)
+    val seasonalUrl = if (SeasonalThemeManager.seasonalThemeEnabled) {
+        SeasonalThemeManager.headerIconUrl
+    } else {
+        ""
+    }
+    val borderCol = if (seasonalUrl.isNotBlank()) {
+        Color(SeasonalThemeManager.accentColorHex()).copy(alpha = 0.45f)
+    } else {
+        Color.White.copy(alpha = 0.16f)
+    }
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(Color(0xFF0E1015))
+            .border(0.75.dp, borderCol, shape)
+    ) {
+        if (seasonalUrl.isNotBlank()) {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(seasonalUrl)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = "ManiFlix",
+                placeholder = painterResource(id = R.drawable.ic_brand_default),
+                error = painterResource(id = R.drawable.ic_brand_default),
+                fallback = painterResource(id = R.drawable.ic_brand_default),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Image(
+                painter = painterResource(id = R.drawable.ic_brand_default),
+                contentDescription = "ManiFlix",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+@Composable
+fun SeasonalGreetingBanner(
+    modifier: Modifier = Modifier
+) {
+    if (!SeasonalThemeManager.seasonalThemeEnabled) return
+    val season = SeasonalThemeManager.activeSeason
+    if (season.isBlank() || season.equals("none", ignoreCase = true)) return
+
+    val uiLang = AppPreferences.uiLanguage
+    val title = SeasonalThemeManager.seasonTitle(season, uiLang)
+    val message = SeasonalThemeManager.resolvedGreeting(uiLang)
+    val seasonAccent = Color(SeasonalThemeManager.accentColorHex(season))
+    val surface = ManiFlixColors.surfaceElevated()
+    val textPrimary = ManiFlixColors.textPrimary()
+    val textSecondary = ManiFlixColors.textSecondary()
+    val shape = RoundedCornerShape(16.dp)
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(
+                Brush.horizontalGradient(
+                    colors = listOf(
+                        seasonAccent.copy(alpha = 0.18f),
+                        surface.copy(alpha = 0.94f)
+                    )
+                )
+            )
+            .border(0.85.dp, seasonAccent.copy(alpha = 0.48f), shape)
+            .padding(horizontal = 13.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        ManiFlixBrandBadge(size = 40.dp)
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Text(
+                    text = AppPreferences.tr("Theo mùa", "Seasonal"),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = seasonAccent,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(seasonAccent.copy(alpha = 0.16f))
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            }
+            if (message.isNotBlank()) {
+                Text(
+                    text = message,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 

@@ -66,6 +66,7 @@ import bond.maniakov.maniflix.data.AppPreferences
 import bond.maniakov.maniflix.data.AppState
 import bond.maniakov.maniflix.data.ExternalPlayerOption
 import bond.maniakov.maniflix.data.IntroSkipBehavior
+import bond.maniakov.maniflix.data.SeasonalThemeManager
 import bond.maniakov.maniflix.data.SoundProfileMode
 import bond.maniakov.maniflix.data.UpdateManager
 import bond.maniakov.maniflix.player.PlayerSessionHolder
@@ -301,6 +302,34 @@ fun SettingsScreen(
                     onClick = {
                         triggerHaptic(haptic)
                         subPage = SettingsSubPage.THEME
+                    }
+                )
+
+                SettingsDivider(borderColor)
+
+                SettingsSwitchRow(
+                    title = AppPreferences.tr("Chủ đề & phim theo mùa", "Seasonal theme & picks"),
+                    checked = SeasonalThemeManager.seasonalThemeEnabled,
+                    accent = accent,
+                    textPrimary = textPrimary,
+                    borderColor = borderColor,
+                    onCheckedChange = {
+                        SeasonalThemeManager.seasonalThemeEnabled = it
+                        triggerHaptic(haptic)
+                    }
+                )
+
+                SettingsDivider(borderColor)
+
+                SettingsSwitchRow(
+                    title = AppPreferences.tr("Tự đổi biểu tượng theo mùa", "Auto seasonal app icon"),
+                    checked = SeasonalThemeManager.autoSeasonalIconEnabled,
+                    accent = accent,
+                    textPrimary = textPrimary,
+                    borderColor = borderColor,
+                    onCheckedChange = {
+                        SeasonalThemeManager.autoSeasonalIconEnabled = it
+                        triggerHaptic(haptic)
                     }
                 )
 

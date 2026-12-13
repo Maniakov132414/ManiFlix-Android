@@ -3,7 +3,6 @@ package bond.maniakov.maniflix.ui
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -82,9 +81,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import bond.maniakov.maniflix.R
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -94,6 +91,7 @@ import bond.maniakov.maniflix.data.AppPreferences
 import bond.maniakov.maniflix.data.AppState
 import bond.maniakov.maniflix.data.IntroSkipBehavior
 import bond.maniakov.maniflix.data.ManiFlixApi
+import bond.maniakov.maniflix.data.SeasonalThemeManager
 import bond.maniakov.maniflix.data.SoundProfileMode
 import bond.maniakov.maniflix.data.THEME_PRESETS
 import bond.maniakov.maniflix.data.UpdateManager
@@ -219,14 +217,7 @@ fun TvShellScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Image(
-                        painter = painterResource(id = R.mipmap.ic_launcher),
-                        contentDescription = "ManiFlix",
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .border(0.8.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
-                    )
+                    ManiFlixBrandBadge(size = 36.dp)
                     Column {
                         Text(
                             text = "ManiFlix",
@@ -719,6 +710,13 @@ private fun TvDiscoverPane(
     val visibleAnime = remember(animeMovies, AppState.blockedMovies) {
         animeMovies.filter { !AppState.isBlocked(it.slug) }
     }
+    val showSeasonalSection = selectedCategory.apiSlug == null &&
+        SeasonalThemeManager.seasonalThemeEnabled &&
+        !SeasonalThemeManager.activeSeason.equals("none", ignoreCase = true) &&
+        SeasonalThemeManager.activeSeason.isNotBlank()
+    val visibleSeasonalMovies = remember(SeasonalThemeManager.movies, AppState.blockedMovies) {
+        SeasonalThemeManager.movies.filter { !AppState.isBlocked(it.slug) }
+    }
     val hero = spotlightMovie ?: visibleHome.firstOrNull()
 
     LazyColumn(
@@ -805,6 +803,22 @@ private fun TvDiscoverPane(
                         onFocused = { spotlightMovie = it.toMovieItem() },
                         onMovieClick = { entry -> onMovieClick(entry.slug, entry.toMovieItem()) }
                     )
+                }
+            }
+
+            if (showSeasonalSection) {
+                item(key = "tv_seasonal_greeting", contentType = "seasonal_banner") {
+                    SeasonalGreetingBanner()
+                }
+                if (visibleSeasonalMovies.isNotEmpty()) {
+                    item(key = "tv_seasonal_rail", contentType = "rail") {
+                        TvMovieHorizontalRail(
+                            title = AppPreferences.tr("Phim gợi ý dịp lễ", "Seasonal Picks"),
+                            movies = visibleSeasonalMovies,
+                            onFocused = { spotlightMovie = it },
+                            onMovieClick = onMovieClick
+                        )
+                    }
                 }
             }
 
@@ -2005,6 +2019,33 @@ private fun TvSettingsPane() {
                         }
                     )
                 }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TvActionPill(
+                    label = if (SeasonalThemeManager.seasonalThemeEnabled) {
+                        AppPreferences.tr("Chủ đề theo mùa: Bật", "Seasonal theme: On")
+                    } else {
+                        AppPreferences.tr("Chủ đề theo mùa: Tắt", "Seasonal theme: Off")
+                    },
+                    selected = SeasonalThemeManager.seasonalThemeEnabled,
+                    onClick = {
+                        SeasonalThemeManager.seasonalThemeEnabled = !SeasonalThemeManager.seasonalThemeEnabled
+                    }
+                )
+                TvActionPill(
+                    label = if (SeasonalThemeManager.autoSeasonalIconEnabled) {
+                        AppPreferences.tr("Tự đổi icon theo mùa: Bật", "Auto seasonal icon: On")
+                    } else {
+                        AppPreferences.tr("Tự đổi icon theo mùa: Tắt", "Auto seasonal icon: Off")
+                    },
+                    selected = SeasonalThemeManager.autoSeasonalIconEnabled,
+                    onClick = {
+                        SeasonalThemeManager.autoSeasonalIconEnabled = !SeasonalThemeManager.autoSeasonalIconEnabled
+                    }
+                )
             }
         }
 

@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import bond.maniakov.maniflix.data.AppPreferences
 import bond.maniakov.maniflix.data.AppState
 import bond.maniakov.maniflix.data.ManiFlixApi
+import bond.maniakov.maniflix.data.SeasonalThemeManager
 import bond.maniakov.maniflix.model.HistoryEntry
 import bond.maniakov.maniflix.model.MovieItem
 import bond.maniakov.maniflix.ui.theme.ManiFlixColors
@@ -232,6 +233,13 @@ fun DiscoverScreen(
     val visibleSingle = (singleMovies.ifEmpty { heroMovies.drop(4).take(12) })
         .filter { !AppState.isBlocked(it.slug) }
     val visibleAnime = animeMovies.filter { !AppState.isBlocked(it.slug) }
+    val showSeasonalSection = selectedCategory.apiSlug == null &&
+        SeasonalThemeManager.seasonalThemeEnabled &&
+        !SeasonalThemeManager.activeSeason.equals("none", ignoreCase = true) &&
+        SeasonalThemeManager.activeSeason.isNotBlank()
+    val visibleSeasonalMovies = remember(SeasonalThemeManager.movies, AppState.blockedMovies) {
+        SeasonalThemeManager.movies.filter { !AppState.isBlocked(it.slug) }
+    }
 
     val activeGridItems = remember(selectedCategory, heroMovies, filteredMovies, AppState.blockedMovies) {
         val base = if (selectedCategory.apiSlug == null) heroMovies else filteredMovies
@@ -464,6 +472,24 @@ fun DiscoverScreen(
                         }
                     }
 
+                    if (showSeasonalSection) {
+                        item(key = "seasonal_greeting") {
+                            SeasonalGreetingBanner(
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                        }
+                        if (visibleSeasonalMovies.isNotEmpty()) {
+                            item(key = "rail_seasonal") {
+                                HorizontalMovieRail(
+                                    title = AppPreferences.tr("Phim gợi ý dịp lễ", "Seasonal Picks"),
+                                    items = visibleSeasonalMovies,
+                                    cardWidth = railCardWidth,
+                                    onMovieClick = onMovieClick
+                                )
+                            }
+                        }
+                    }
+
                     if (selectedCategory.apiSlug == null) {
                         if (visibleSeries.isNotEmpty()) {
                             item(key = "rail_series") {
@@ -612,7 +638,7 @@ fun DiscoverScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            KineticSlashBadge(
+            ManiFlixBrandBadge(
                 size = 30.dp,
                 modifier = Modifier.clickable {
                     triggerHaptic(haptic)
