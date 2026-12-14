@@ -958,17 +958,17 @@ private fun TvDiscoverPane(
                 }
             }
         }
+    }
 
-        selectedUpcoming?.let { activeUpcoming ->
-            TvUpcomingDetailDialog(
-                item = activeUpcoming,
-                onDismiss = { selectedUpcoming = null },
-                onWatchAvailable = { slug ->
-                    selectedUpcoming = null
-                    onMovieClick(slug, null)
-                }
-            )
-        }
+    selectedUpcoming?.let { activeUpcoming ->
+        TvUpcomingDetailDialog(
+            item = activeUpcoming,
+            onDismiss = { selectedUpcoming = null },
+            onWatchAvailable = { slug ->
+                selectedUpcoming = null
+                onMovieClick(slug, null)
+            }
+        )
     }
 }
 
