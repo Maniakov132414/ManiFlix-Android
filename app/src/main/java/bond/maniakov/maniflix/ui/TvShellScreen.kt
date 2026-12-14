@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +37,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.Bookmarks
@@ -71,6 +74,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -335,6 +340,9 @@ fun TvShellScreen(
                     TvTab.SECRET -> SecretCatalogScreen(bottomContentPadding = 16.dp, onMovieClick = onMovieClick)
                     TvTab.SETTINGS -> TvSettingsPane()
                 }
+                if (selectedTab == TvTab.DISCOVER) {
+                    SeasonalParticlesOverlay(modifier = Modifier.fillMaxSize())
+                }
             }
         }
     }
@@ -503,6 +511,7 @@ private fun TvActionPill(
 @Composable
 private fun TvMovieCard(
     movie: MovieItem,
+    modifier: Modifier = Modifier,
     width: Dp = 148.dp,
     onFocused: (() -> Unit)? = null,
     onClick: () -> Unit
@@ -511,7 +520,7 @@ private fun TvMovieCard(
     val textSecondary = ManiFlixColors.textSecondary()
 
     Column(
-        modifier = Modifier.width(width),
+        modifier = modifier.width(width),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         TvFocusableCard(
@@ -815,6 +824,8 @@ private fun TvDiscoverPane(
                         TvMovieHorizontalRail(
                             title = AppPreferences.tr("Phim gợi ý dịp lễ", "Seasonal Picks"),
                             movies = visibleSeasonalMovies,
+                            enableLoop = true,
+                            expandable = true,
                             onFocused = { spotlightMovie = it },
                             onMovieClick = onMovieClick
                         )
@@ -850,6 +861,7 @@ private fun TvDiscoverPane(
                         TvMovieHorizontalRail(
                             title = "Phim bộ mới",
                             movies = visibleSeries,
+                            enableLoop = true,
                             onFocused = { spotlightMovie = it },
                             onMovieClick = onMovieClick
                         )
@@ -860,6 +872,7 @@ private fun TvDiscoverPane(
                         TvMovieHorizontalRail(
                             title = "Phim lẻ tuyển chọn",
                             movies = visibleSingle,
+                            enableLoop = true,
                             onFocused = { spotlightMovie = it },
                             onMovieClick = onMovieClick
                         )
@@ -870,6 +883,7 @@ private fun TvDiscoverPane(
                         TvMovieHorizontalRail(
                             title = "Hoạt hình & Anime",
                             movies = visibleAnime,
+                            enableLoop = true,
                             onFocused = { spotlightMovie = it },
                             onMovieClick = onMovieClick
                         )
@@ -954,6 +968,16 @@ private fun TvSpotlightBanner(
                         1.0f to Color.Black.copy(alpha = 0.25f)
                     )
                 )
+        )
+
+        SculptedSnowCapOverlay(
+            slotKey = "tv-hero-${movie.slug}",
+            showIcicles = true,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .height(28.dp)
         )
 
         Column(
@@ -1108,23 +1132,126 @@ private fun TvContinueWatchingRail(
 private fun TvMovieHorizontalRail(
     title: String,
     movies: List<MovieItem>,
+    enableLoop: Boolean = false,
+    expandable: Boolean = false,
     onFocused: (MovieItem) -> Unit,
     onMovieClick: (slug: String, seedMovie: MovieItem?) -> Unit
 ) {
+    val rowState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var expanded by remember(title) { mutableStateOf(false) }
+    val cardRequesters = remember(movies.size) { List(movies.size) { FocusRequester() } }
+
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            text = title,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            color = ManiFlixColors.textPrimary()
-        )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(movies, key = { it.slug }, contentType = { "movie" }) { movie ->
-                TvMovieCard(
-                    movie = movie,
-                    onFocused = { onFocused(movie) },
-                    onClick = { onMovieClick(movie.slug, movie) }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = title,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = ManiFlixColors.textPrimary(),
+                modifier = Modifier.weight(1f)
+            )
+
+            if (expandable && movies.size > 5) {
+                TvActionPill(
+                    label = if (expanded) {
+                        AppPreferences.tr("Thu gọn 1 hàng", "Collapse")
+                    } else {
+                        AppPreferences.tr("Xem tất cả (${movies.size})", "See all (${movies.size})")
+                    },
+                    selected = expanded,
+                    onClick = { expanded = !expanded }
                 )
+            }
+
+            if (enableLoop && !expanded && movies.size > 1) {
+                TvActionPill(
+                    label = "",
+                    icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                    onClick = {
+                        scope.launch {
+                            val first = rowState.firstVisibleItemIndex
+                            val target = if (first <= 0) {
+                                (movies.size - 1).coerceAtLeast(0)
+                            } else {
+                                (first - 3).coerceAtLeast(0)
+                            }
+                            rowState.animateScrollToItem(target)
+                        }
+                    }
+                )
+                TvActionPill(
+                    label = "",
+                    icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    onClick = {
+                        scope.launch {
+                            val first = rowState.firstVisibleItemIndex
+                            val target = if (!rowState.canScrollForward || first + 3 >= movies.size) {
+                                0
+                            } else {
+                                (first + 3).coerceAtMost(movies.lastIndex)
+                            }
+                            rowState.animateScrollToItem(target)
+                        }
+                    }
+                )
+            }
+        }
+
+        if (expanded) {
+            val cols = 5
+            val rows = remember(movies) { movies.chunked(cols) }
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                rows.forEach { rowMovies ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        rowMovies.forEach { movie ->
+                            TvMovieCard(
+                                movie = movie,
+                                modifier = Modifier.weight(1f),
+                                onFocused = { onFocused(movie) },
+                                onClick = { onMovieClick(movie.slug, movie) }
+                            )
+                        }
+                        repeat(cols - rowMovies.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyRow(
+                state = rowState,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                itemsIndexed(movies, key = { _, m -> m.slug }, contentType = { _, _ -> "movie" }) { idx, movie ->
+                    TvMovieCard(
+                        movie = movie,
+                        modifier = Modifier
+                            .focusRequester(cardRequesters[idx])
+                            .onPreviewKeyEvent { ev ->
+                                if (enableLoop && movies.size > 1 && ev.type == KeyEventType.KeyDown &&
+                                    idx == movies.lastIndex && ev.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT
+                                ) {
+                                    scope.launch {
+                                        rowState.animateScrollToItem(0)
+                                        runCatching { cardRequesters[0].requestFocus() }
+                                    }
+                                    true
+                                } else {
+                                    false
+                                }
+                            },
+                        onFocused = { onFocused(movie) },
+                        onClick = { onMovieClick(movie.slug, movie) }
+                    )
+                }
             }
         }
     }

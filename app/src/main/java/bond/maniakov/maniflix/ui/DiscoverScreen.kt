@@ -484,6 +484,9 @@ fun DiscoverScreen(
                                     title = AppPreferences.tr("Phim gợi ý dịp lễ", "Seasonal Picks"),
                                     items = visibleSeasonalMovies,
                                     cardWidth = railCardWidth,
+                                    enableLoopArrows = true,
+                                    expandable = true,
+                                    gridColumns = gridColumns,
                                     onMovieClick = onMovieClick
                                 )
                             }
@@ -497,6 +500,8 @@ fun DiscoverScreen(
                                     title = "Phim bộ mới",
                                     items = visibleSeries,
                                     cardWidth = railCardWidth,
+                                    enableLoopArrows = true,
+                                    gridColumns = gridColumns,
                                     onMovieClick = onMovieClick
                                 )
                             }
@@ -507,6 +512,8 @@ fun DiscoverScreen(
                                     title = "Phim lẻ tuyển chọn",
                                     items = visibleSingle,
                                     cardWidth = railCardWidth,
+                                    enableLoopArrows = true,
+                                    gridColumns = gridColumns,
                                     onMovieClick = onMovieClick
                                 )
                             }
@@ -517,6 +524,8 @@ fun DiscoverScreen(
                                     title = "Hoạt hình & Anime",
                                     items = visibleAnime,
                                     cardWidth = railCardWidth,
+                                    enableLoopArrows = true,
+                                    gridColumns = gridColumns,
                                     onMovieClick = onMovieClick
                                 )
                             }
@@ -620,6 +629,8 @@ fun DiscoverScreen(
                 }
             }
         }
+
+        SeasonalParticlesOverlay(modifier = Modifier.fillMaxSize())
 
         // Slim transparent Editorial Noir top header: Kinetic Slash badge + scrollable pill chips + profile button
         Row(
@@ -782,6 +793,17 @@ private fun HeroFeaturedCard(
                         1.0f to bgColor
                     )
                 )
+        )
+
+        SculptedSnowCapOverlay(
+            slotKey = "hero-${movie.slug}",
+            showIcicles = true,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .height(28.dp)
         )
 
         Column(
@@ -1066,28 +1088,153 @@ private fun HorizontalMovieRail(
     title: String,
     items: List<MovieItem>,
     cardWidth: Dp = 120.dp,
+    enableLoopArrows: Boolean = false,
+    expandable: Boolean = false,
+    gridColumns: Int = 3,
     onMovieClick: (slug: String, seedMovie: MovieItem?) -> Unit
 ) {
     val textPrimary = ManiFlixColors.textPrimary()
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            text = title,
-            fontSize = 19.sp,
-            fontWeight = FontWeight.Bold,
-            color = textPrimary,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
+    val accent = ManiFlixColors.accent()
+    val surfaceElevated = ManiFlixColors.surfaceElevated()
+    val borderColor = ManiFlixColors.cardBorder()
+    val railState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var expandedGrid by remember(title) { mutableStateOf(false) }
 
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(11.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(items, key = { it.slug }, contentType = { "movie" }) { movie ->
-                MoviePosterCard(
-                    movie = movie,
-                    modifier = Modifier.width(cardWidth),
-                    onClick = { onMovieClick(movie.slug, movie) }
+            Text(
+                text = title,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                color = textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+
+            if (expandable && items.size > 4) {
+                Text(
+                    text = if (expandedGrid) {
+                        AppPreferences.tr("Thu gọn 1 hàng", "Collapse")
+                    } else {
+                        AppPreferences.tr("Xem tất cả (${items.size})", "See all (${items.size})")
+                    },
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = accent,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(surfaceElevated.copy(alpha = 0.9f))
+                        .border(0.75.dp, accent.copy(alpha = 0.45f), CircleShape)
+                        .clickable { expandedGrid = !expandedGrid }
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
                 )
+            }
+
+            if (enableLoopArrows && !expandedGrid && items.size > 1) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(surfaceElevated.copy(alpha = 0.9f))
+                        .border(0.75.dp, borderColor, CircleShape)
+                        .clickable {
+                            scope.launch {
+                                val first = railState.firstVisibleItemIndex
+                                val target = if (first <= 0) {
+                                    (items.size - 1).coerceAtLeast(0)
+                                } else {
+                                    (first - 2).coerceAtLeast(0)
+                                }
+                                railState.animateScrollToItem(target)
+                            }
+                        }
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = "Trước",
+                        tint = textPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(surfaceElevated.copy(alpha = 0.9f))
+                        .border(0.75.dp, borderColor, CircleShape)
+                        .clickable {
+                            scope.launch {
+                                val first = railState.firstVisibleItemIndex
+                                val target = if (!railState.canScrollForward || first + 2 >= items.size) {
+                                    0
+                                } else {
+                                    (first + 2).coerceAtMost(items.lastIndex)
+                                }
+                                railState.animateScrollToItem(target)
+                            }
+                        }
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = "Tiếp",
+                        tint = textPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+
+        if (expandedGrid) {
+            val cols = gridColumns.coerceAtLeast(2)
+            val rows = remember(items, cols) { items.chunked(cols) }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                rows.forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(11.dp)
+                    ) {
+                        rowItems.forEach { movie ->
+                            MoviePosterCard(
+                                movie = movie,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onMovieClick(movie.slug, movie) }
+                            )
+                        }
+                        repeat(cols - rowItems.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyRow(
+                state = railState,
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(11.dp)
+            ) {
+                items(items, key = { it.slug }, contentType = { "movie" }) { movie ->
+                    MoviePosterCard(
+                        movie = movie,
+                        modifier = Modifier.width(cardWidth),
+                        onClick = { onMovieClick(movie.slug, movie) }
+                    )
+                }
             }
         }
     }

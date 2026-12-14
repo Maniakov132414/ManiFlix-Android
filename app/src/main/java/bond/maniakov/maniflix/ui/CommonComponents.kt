@@ -2,6 +2,12 @@ package bond.maniakov.maniflix.ui
 
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -54,7 +60,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.zIndex
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.random.Random
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -280,6 +295,238 @@ fun ManiFlixBrandBadge(
 }
 
 @Composable
+fun SculptedSnowCapOverlay(
+    slotKey: String = "hero",
+    showIcicles: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    if (!SeasonalThemeManager.seasonalThemeEnabled) return
+    if (!SeasonalThemeManager.activeSeason.equals("christmas", ignoreCase = true)) return
+
+    Canvas(modifier = modifier.zIndex(5f)) {
+        val w = size.width
+        val h = size.height
+        if (w < 40f || h < 8f) return@Canvas
+
+        val rng = Random(slotKey.hashCode())
+        val f1 = 2.1 + rng.nextDouble() * 2.2
+        val p1 = rng.nextDouble() * PI * 2.0
+        val f2 = 4.6 + rng.nextDouble() * 3.4
+        val p2 = rng.nextDouble() * PI * 2.0
+        val f3 = 8.2 + rng.nextDouble() * 4.5
+        val p3 = rng.nextDouble() * PI * 2.0
+        val fb1 = 2.8 + rng.nextDouble() * 2.4
+        val pb1 = rng.nextDouble() * PI * 2.0
+
+        val amp = (h * 0.16f).coerceIn(2.5f, 6f)
+        val stepPx = 4f
+        val topPts = ArrayList<Offset>()
+        val botPts = ArrayList<Offset>()
+        var x = 0f
+        while (x <= w) {
+            val t = (x / w).toDouble().coerceIn(0.0, 1.0)
+            val env = sin(t * PI).pow(0.55).toFloat()
+            val u = t * PI
+            val hillTop = (0.52 * (0.5 + 0.5 * sin(u * f1 + p1)) +
+                0.32 * (0.5 + 0.5 * sin(u * f2 + p2)) +
+                0.16 * (0.5 + 0.5 * sin(u * f3 + p3))).toFloat()
+            val undulBot = (0.5 + 0.5 * sin(u * fb1 + pb1)).toFloat()
+
+            val ty = 0f
+            val by = 2.8f.dp.toPx() * 0.45f + (amp * (0.55f + 0.9f * hillTop) + amp * 0.45f * undulBot) * env
+            topPts.add(Offset(x, ty))
+            botPts.add(Offset(x, by.coerceAtMost(h * 0.52f)))
+            x += stepPx
+        }
+        if (topPts.lastOrNull()?.x ?: 0f < w) {
+            topPts.add(Offset(w, 0f))
+            botPts.add(Offset(w, 2.5f))
+        }
+
+        val snowPath = Path().apply {
+            moveTo(topPts.first().x, topPts.first().y)
+            for (i in 1 until topPts.size) lineTo(topPts[i].x, topPts[i].y)
+            for (i in botPts.indices.reversed()) lineTo(botPts[i].x, botPts[i].y)
+            close()
+        }
+
+        // Cool underside drop shadow + sunlit gradient snow fill
+        drawPath(
+            path = snowPath,
+            color = Color(0xFF071022).copy(alpha = 0.36f),
+            style = Stroke(width = 3.2f)
+        )
+        drawPath(
+            path = snowPath,
+            brush = Brush.verticalGradient(
+                colors = listOf(Color.White, Color(0xFFEEF5FE), Color(0xFFBFD7F0)),
+                startY = 0f,
+                endY = h * 0.55f
+            )
+        )
+
+        // Clipped internal radial snow-puff highlights + frost speckles
+        clipPath(snowPath) {
+            val puffs = (w / 26f).toInt().coerceIn(8, 72)
+            for (i in 0 until puffs) {
+                val frac = (i + 0.5f) / puffs
+                val idx = ((frac * (topPts.size - 1)).toInt()).coerceIn(0, topPts.size - 1)
+                val px = topPts[idx].x
+                val py = (topPts[idx].y + botPts[idx].y) * 0.45f
+                val pr = (4.5f + rng.nextFloat() * 5.5f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.85f), Color.Transparent),
+                        center = Offset(px, py),
+                        radius = pr
+                    ),
+                    radius = pr,
+                    center = Offset(px, py)
+                )
+            }
+            val specks = (w * 0.14f).toInt().coerceIn(18, 180)
+            for (i in 0 until specks) {
+                val idx = rng.nextInt(topPts.size)
+                val sx = topPts[idx].x + (rng.nextFloat() - 0.5f) * 3f
+                val sy = topPts[idx].y + rng.nextFloat() * (botPts[idx].y - topPts[idx].y).coerceAtLeast(1f)
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.4f + rng.nextFloat() * 0.45f),
+                    radius = 0.9f + rng.nextFloat() * 1.1f,
+                    center = Offset(sx, sy)
+                )
+            }
+        }
+
+        // Upper frost highlight rim
+        drawLine(
+            color = Color.White.copy(alpha = 0.85f),
+            start = Offset(0f, 0.8f),
+            end = Offset(w, 0.8f),
+            strokeWidth = 1.1f,
+            cap = StrokeCap.Round
+        )
+
+        // Translucent curved glass icicles
+        if (showIcicles && w >= 240f) {
+            val count = (w / 190f).toInt().coerceIn(4, 7)
+            for (k in 0 until count) {
+                val frac = (k + 0.5f + (rng.nextFloat() - 0.5f) * 0.28f) / count
+                val ix = w * (0.08f + frac * 0.84f)
+                val idx = ((ix / w) * (botPts.size - 1)).toInt().coerceIn(0, botPts.size - 1)
+                val topY = (botPts[idx].y - 1.5f).coerceAtLeast(2f)
+                val len = (h * 0.34f + rng.nextFloat() * h * 0.26f).coerceAtMost(h - topY - 1.5f)
+                if (len < 4f) continue
+                val tipY = topY + len
+                val bw = 2.1f + rng.nextFloat() * 1.4f
+
+                val icicle = Path().apply {
+                    moveTo(ix - bw, topY)
+                    quadraticTo(ix - bw * 0.5f, topY + len * 0.56f, ix - 0.5f, tipY)
+                    lineTo(ix + 0.5f, tipY)
+                    quadraticTo(ix + bw * 0.5f, topY + len * 0.56f, ix + bw, topY)
+                    close()
+                }
+                drawPath(
+                    path = icicle,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xFFECF8FF).copy(alpha = 0.84f),
+                            Color(0xFFCDECFD).copy(alpha = 0.46f),
+                            Color(0xFFBAE6FD).copy(alpha = 0.16f)
+                        ),
+                        startY = topY,
+                        endY = tipY
+                    )
+                )
+                drawLine(
+                    color = Color.White.copy(alpha = 0.65f),
+                    start = Offset(ix - bw * 0.32f, topY + 1f),
+                    end = Offset(ix - 0.1f, tipY - 2f),
+                    strokeWidth = 0.9f,
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SeasonalParticlesOverlay(
+    modifier: Modifier = Modifier
+) {
+    if (!SeasonalThemeManager.seasonalThemeEnabled) return
+    val season = SeasonalThemeManager.activeSeason.lowercase()
+    if (season.isBlank() || season == "none") return
+
+    val particles = remember(season) {
+        val rng = Random(season.hashCode() + 97)
+        List(28) { i ->
+            FloatArray(6) {
+                when (it) {
+                    0 -> rng.nextFloat()                      // x0
+                    1 -> rng.nextFloat()                      // y0
+                    2 -> 0.32f + rng.nextFloat() * 0.58f      // speed factor
+                    3 -> 2.4f + (i % 3) * 1.8f + rng.nextFloat() * 1.4f // radius px
+                    4 -> rng.nextFloat() * 6.28f              // sway phase
+                    else -> 0.28f + rng.nextFloat() * 0.42f   // alpha
+                }
+            }
+        }
+    }
+
+    val transition = rememberInfiniteTransition(label = "seasonal_particles")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 16000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "particle_phase"
+    )
+
+    val particleColor = when (season) {
+        "tet" -> Color(0xFFFDE047)
+        "valentine" -> Color(0xFFFDA4AF)
+        "hungkings" -> Color(0xFFF59E0B)
+        "nationalday", "reunification" -> Color(0xFFFEF08A)
+        "midautumn" -> Color(0xFFFDE68A)
+        "halloween" -> Color(0xFFF97316)
+        "newyear" -> Color(0xFFFACC15)
+        else -> Color(0xFFEAF4FF)
+    }
+
+    Canvas(modifier = modifier.zIndex(3f)) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+
+        for (p in particles) {
+            val yFrac = (p[1] + phase * p[2]) % 1.0f
+            val sway = sin((phase * 2.0 * PI * 2.0) + p[4]).toFloat() * 18f
+            val px = ((p[0] * w) + sway + w) % w
+            val py = yFrac * h
+            val r = p[3]
+            val a = p[5]
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(particleColor.copy(alpha = a), particleColor.copy(alpha = 0f)),
+                    center = Offset(px, py),
+                    radius = r * 2.2f
+                ),
+                radius = r * 2.2f,
+                center = Offset(px, py)
+            )
+            drawCircle(
+                color = particleColor.copy(alpha = (a + 0.15f).coerceAtMost(0.9f)),
+                radius = r * 0.58f,
+                center = Offset(px, py)
+            )
+        }
+    }
+}
+
+@Composable
 fun SeasonalGreetingBanner(
     modifier: Modifier = Modifier
 ) {
@@ -296,7 +543,7 @@ fun SeasonalGreetingBanner(
     val textSecondary = ManiFlixColors.textSecondary()
     val shape = RoundedCornerShape(16.dp)
 
-    Row(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
@@ -309,52 +556,67 @@ fun SeasonalGreetingBanner(
                 )
             )
             .border(0.85.dp, seasonAccent.copy(alpha = 0.48f), shape)
-            .padding(horizontal = 13.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        ManiFlixBrandBadge(size = 40.dp)
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ManiFlixBrandBadge(size = 40.dp)
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Text(
-                    text = title,
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Text(
-                    text = AppPreferences.tr("Theo mùa", "Seasonal"),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = seasonAccent,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(seasonAccent.copy(alpha = 0.16f))
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                )
-            }
-            if (message.isNotBlank()) {
-                Text(
-                    text = message,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    color = textSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = title,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Text(
+                        text = AppPreferences.tr("Theo mùa", "Seasonal"),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = seasonAccent,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(seasonAccent.copy(alpha = 0.16f))
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+                if (message.isNotBlank()) {
+                    Text(
+                        text = message,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        color = textSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
+
+        SculptedSnowCapOverlay(
+            slotKey = "seasonal-banner",
+            showIcicles = false,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp)
+                .height(14.dp)
+        )
     }
 }
 

@@ -186,7 +186,7 @@ object CustomFontManager {
             try {
                 val req = Request.Builder()
                     .url(proxyUrl)
-                    .header("User-Agent", "ManiFlix-Android/3.3.0")
+                    .header("User-Agent", "ManiFlix-Android/3.3.1")
                     .get()
                     .build()
 

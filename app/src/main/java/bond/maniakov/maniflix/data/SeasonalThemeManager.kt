@@ -274,10 +274,10 @@ object SeasonalThemeManager {
     private fun fetchSeasonalPayload(): ParsedSeasonalPayload? {
         return runCatching {
             val req = Request.Builder()
-                .url("${AppPreferences.BASE_URL}/api/theme/seasonal")
+                .url("${AppPreferences.BASE_URL}/api/theme/seasonal?limit=36")
                 .header("Accept", "application/json")
                 .header("Cache-Control", "no-cache")
-                .header("User-Agent", "ManiFlix-Android/3.3.0")
+                .header("User-Agent", "ManiFlix-Android/3.3.1")
                 .get()
                 .build()
 
