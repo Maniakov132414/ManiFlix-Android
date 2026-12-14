@@ -180,26 +180,25 @@ jobs:
           name: maniflix-apk
           path: dist/*.apk
 
-      - name: Publish GitHub Release v3.3.1
+      - name: Publish GitHub Release v3.4.0
         if: github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          NOTES="ManiFlix Native Android & Android TV v3.3.1 (Build 331)
-          - Biểu tượng ứng dụng 3D studio mới cho ManiFlix và ManiFlix TV cùng 9 gói biểu tượng theo mùa lễ hội.
-          - Nâng cấp hiệu ứng Giáng Sinh với dải tuyết phủ điêu khắc và nhũ băng trong suốt trên banner, cùng hiệu ứng hạt rơi nhẹ ngoài trình phát.
-          - Carousel 1 hàng lặp vô tận với nút điều hướng < / > (hỗ trợ D-pad TV) và nút Xem tất cả / Thu gọn 1 hàng cho mục phim lễ hội.
-          - Đồng bộ đầy đủ danh sách tới 36 phim gợi ý dịp lễ từ máy chủ.
+          NOTES="ManiFlix Native Android & Android TV v3.4.0 (Build 340)
+          - Tải trang chi tiết phim nhanh hơn: hiện nút Phát và danh sách tập ngay khi có dữ liệu, phần phim liên quan và gợi ý tải song song bên dưới, kèm nút Thử lại khi mất kết nối.
+          - Ra mắt mục Phim Sắp Tới trên cả điện thoại và Android TV: xem lịch sắp chiếu, lọc theo loại phim, xem trailer, đặt nhắc thông báo và mở xem ngay khi phim lên sóng.
+          - Tự động kiểm tra lịch nhắc khi mở ứng dụng và gửi thông báo khi phim bạn chờ đã có bản xem.
           - Tệp cài đặt ManiFlix.apk và ManiFlix-AndroidTV.apk."
           for attempt in 1 2 3 4 5; do
-            if gh release view v3.3.1 >/dev/null 2>&1; then
-              if gh release upload v3.3.1 dist/*.apk --clobber && \
-                 gh release edit v3.3.1 --title "ManiFlix Android v3.3.1" --notes "$NOTES" --latest; then
+            if gh release view v3.4.0 >/dev/null 2>&1; then
+              if gh release upload v3.4.0 dist/*.apk --clobber && \
+                 gh release edit v3.4.0 --title "ManiFlix Android v3.4.0" --notes "$NOTES" --latest; then
                 exit 0
               fi
             else
-              if gh release create v3.3.1 dist/*.apk --title "ManiFlix Android v3.3.1" --notes "$NOTES" --latest; then
+              if gh release create v3.4.0 dist/*.apk --title "ManiFlix Android v3.4.0" --notes "$NOTES" --latest; then
                 exit 0
               fi
             fi

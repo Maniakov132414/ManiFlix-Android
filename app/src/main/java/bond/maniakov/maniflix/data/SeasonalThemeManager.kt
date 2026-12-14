@@ -277,7 +277,7 @@ object SeasonalThemeManager {
                 .url("${AppPreferences.BASE_URL}/api/theme/seasonal?limit=36")
                 .header("Accept", "application/json")
                 .header("Cache-Control", "no-cache")
-                .header("User-Agent", "ManiFlix-Android/3.3.1")
+                .header("User-Agent", "ManiFlix-Android/3.4.0")
                 .get()
                 .build()
 

@@ -1,5 +1,7 @@
 package bond.maniakov.maniflix.ui
 
+import android.content.Intent
+import android.net.Uri
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -44,14 +47,19 @@ import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -91,6 +99,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import bond.maniakov.maniflix.data.AccentPreset
 import bond.maniakov.maniflix.data.AppPreferences
 import bond.maniakov.maniflix.data.AppState
@@ -99,6 +109,7 @@ import bond.maniakov.maniflix.data.ManiFlixApi
 import bond.maniakov.maniflix.data.SeasonalThemeManager
 import bond.maniakov.maniflix.data.SoundProfileMode
 import bond.maniakov.maniflix.data.THEME_PRESETS
+import bond.maniakov.maniflix.data.UpcomingReminderHelper
 import bond.maniakov.maniflix.data.UpdateManager
 import bond.maniakov.maniflix.model.EpisodeServer
 import bond.maniakov.maniflix.model.FranchiseSeason
@@ -106,6 +117,8 @@ import bond.maniakov.maniflix.model.HistoryEntry
 import bond.maniakov.maniflix.model.MovieComment
 import bond.maniakov.maniflix.model.MovieDetail
 import bond.maniakov.maniflix.model.MovieItem
+import bond.maniakov.maniflix.model.UpcomingFeedResult
+import bond.maniakov.maniflix.model.UpcomingItem
 import bond.maniakov.maniflix.player.PlayerEngine
 import bond.maniakov.maniflix.ui.theme.ManiFlixColors
 import kotlinx.coroutines.async
@@ -115,6 +128,7 @@ import kotlinx.coroutines.launch
 
 private enum class TvTab(val label: String, val icon: ImageVector) {
     DISCOVER("Trang chủ", Icons.Rounded.VideoLibrary),
+    UPCOMING("Sắp tới", Icons.Rounded.Event),
     SEARCH("Tìm kiếm", Icons.Rounded.Search),
     LIBRARY("Tủ phim", Icons.Rounded.Bookmarks),
     NETWORK("Kiểm tra mạng", Icons.Rounded.NetworkCheck),
@@ -330,7 +344,11 @@ fun TvShellScreen(
                 )
             } else {
                 when (selectedTab) {
-                    TvTab.DISCOVER -> TvDiscoverPane(onMovieClick = onMovieClick)
+                    TvTab.DISCOVER -> TvDiscoverPane(
+                        onOpenUpcoming = { selectedTab = TvTab.UPCOMING },
+                        onMovieClick = onMovieClick
+                    )
+                    TvTab.UPCOMING -> TvUpcomingPane(onMovieClick = onMovieClick)
                     TvTab.SEARCH -> TvSearchPane(onMovieClick = onMovieClick)
                     TvTab.LIBRARY -> TvLibraryPane(onMovieClick = onMovieClick)
                     TvTab.NETWORK -> DeviceMonitorScreen(
@@ -599,6 +617,7 @@ private fun TvMovieCard(
 
 @Composable
 private fun TvDiscoverPane(
+    onOpenUpcoming: () -> Unit,
     onMovieClick: (slug: String, seedMovie: MovieItem?) -> Unit
 ) {
     val context = LocalContext.current
@@ -621,10 +640,15 @@ private fun TvDiscoverPane(
     var animeMovies by remember { mutableStateOf<List<MovieItem>>(emptyList()) }
     var filteredMovies by remember { mutableStateOf<List<MovieItem>>(emptyList()) }
     var spotlightMovie by remember { mutableStateOf<MovieItem?>(null) }
+    var upcomingFeed by remember { mutableStateOf<UpcomingFeedResult?>(null) }
+    var selectedUpcoming by remember { mutableStateOf<UpcomingItem?>(null) }
 
     suspend fun loadCatalog() {
         isLoading = true
         errorMessage = null
+        scope.launch {
+            runCatching { ManiFlixApi.fetchUpcoming() }.getOrNull()?.let { upcomingFeed = it }
+        }
         try {
             val boot = AppState.fetchBootstrapDiscover()
             if (boot.heroMovies.isEmpty()) {
@@ -725,6 +749,12 @@ private fun TvDiscoverPane(
         SeasonalThemeManager.activeSeason.isNotBlank()
     val visibleSeasonalMovies = remember(SeasonalThemeManager.movies, AppState.blockedMovies) {
         SeasonalThemeManager.movies.filter { !AppState.isBlocked(it.slug) }
+    }
+    val visibleUpcoming = remember(upcomingFeed) {
+        val feed = upcomingFeed ?: return@remember emptyList()
+        (feed.upcoming + feed.updating + feed.available)
+            .distinctBy { it.id }
+            .take(18)
     }
     val hero = spotlightMovie ?: visibleHome.firstOrNull()
 
@@ -856,6 +886,15 @@ private fun TvDiscoverPane(
                     }
                 }
             } else {
+                if (visibleUpcoming.isNotEmpty()) {
+                    item(key = "tv_upcoming_rail", contentType = "upcoming_rail") {
+                        TvUpcomingHorizontalRail(
+                            items = visibleUpcoming,
+                            onSeeAll = onOpenUpcoming,
+                            onItemClick = { selectedUpcoming = it }
+                        )
+                    }
+                }
                 if (visibleSeries.isNotEmpty()) {
                     item(key = "tv_series_rail", contentType = "rail") {
                         TvMovieHorizontalRail(
@@ -918,6 +957,17 @@ private fun TvDiscoverPane(
                     }
                 }
             }
+        }
+
+        selectedUpcoming?.let { activeUpcoming ->
+            TvUpcomingDetailDialog(
+                item = activeUpcoming,
+                onDismiss = { selectedUpcoming = null },
+                onWatchAvailable = { slug ->
+                    selectedUpcoming = null
+                    onMovieClick(slug, null)
+                }
+            )
         }
     }
 }
@@ -1467,6 +1517,8 @@ private fun TvMovieDetailPane(
     var franchise by remember(slug) { mutableStateOf<List<FranchiseSeason>>(emptyList()) }
     var selectedServerIdx by remember(slug) { mutableIntStateOf(0) }
     var isLoading by remember(slug) { mutableStateOf(true) }
+    var errorMsg by remember(slug) { mutableStateOf<String?>(null) }
+    var retryNonce by remember(slug) { mutableIntStateOf(0) }
     var likeCount by remember(slug) { mutableIntStateOf(0) }
     var userLiked by remember(slug) { mutableStateOf(false) }
     var isLikeBusy by remember(slug) { mutableStateOf(false) }
@@ -1484,19 +1536,38 @@ private fun TvMovieDetailPane(
         }
     }
 
-    LaunchedEffect(slug) {
+    LaunchedEffect(slug, retryNonce) {
         isLoading = true
-        try {
+        errorMsg = null
+        val loadedMovie = try {
             val res = ManiFlixApi.fetchMovieDetail(slug)
             detail = res.movie
             servers = res.episodes
-            val titleHint = res.movie?.name.orEmpty().ifBlank { seedMovie?.name.orEmpty() }
-            if (titleHint.isNotBlank()) {
-                franchise = runCatching { ManiFlixApi.fetchFranchise(slug, titleHint) }.getOrDefault(emptyList())
+            if (res.movie == null) {
+                errorMsg = AppPreferences.tr(
+                    "Không tìm thấy thông tin cho phim này.",
+                    "Could not find details for this title."
+                )
             }
-        } catch (_: Throwable) {
+            res.movie
+        } catch (t: Throwable) {
+            errorMsg = ManiFlixApi.extractErrorMessage(
+                t,
+                AppPreferences.tr(
+                    "Chưa tải được thông tin phim. Bạn thử lại nhé.",
+                    "Could not load details right now."
+                )
+            )
+            null
         } finally {
             isLoading = false
+        }
+
+        val titleHint = loadedMovie?.name.orEmpty().ifBlank { seedMovie?.name.orEmpty() }
+        if (loadedMovie != null && titleHint.isNotBlank()) {
+            launch {
+                franchise = runCatching { ManiFlixApi.fetchFranchise(slug, titleHint) }.getOrDefault(emptyList())
+            }
         }
     }
 
@@ -1671,6 +1742,30 @@ private fun TvMovieDetailPane(
                 contentAlignment = Alignment.Center
             ) {
                 CircularProgressIndicator(color = accent)
+            }
+        } else if (errorMsg != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(ManiFlixColors.surface())
+                    .border(0.8.dp, ManiFlixColors.cardBorder(), RoundedCornerShape(14.dp))
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = errorMsg ?: "",
+                    fontSize = 14.sp,
+                    color = textSecondary,
+                    modifier = Modifier.weight(1f)
+                )
+                TvActionPill(
+                    label = AppPreferences.tr("Thử lại", "Try again"),
+                    icon = Icons.Rounded.Refresh,
+                    primary = true,
+                    onClick = { retryNonce++ }
+                )
             }
         }
 
@@ -2275,6 +2370,662 @@ private fun TvSettingsPane() {
                 label = "Đặt lại mặc định",
                 onClick = { AppPreferences.resetToDefaults() }
             )
+        }
+    }
+}
+
+private enum class TvUpcomingTab(val viLabel: String, val enLabel: String) {
+    UPCOMING("Sắp chiếu", "Upcoming"),
+    UPDATING("Chờ cập nhật", "Updating"),
+    AVAILABLE("Vừa có bản xem", "Just arrived"),
+    REMINDERS("Đã đặt nhắc", "Reminders")
+}
+
+private enum class TvUpcomingTypeFilter(val key: String, val viLabel: String, val enLabel: String) {
+    ALL("all", "Tất cả", "All"),
+    MOVIE("movie", "Phim lẻ", "Movies"),
+    SERIES("series", "Phim bộ", "Series"),
+    ANIME("anime", "Anime", "Anime")
+}
+
+@Composable
+private fun TvUpcomingHorizontalRail(
+    items: List<UpcomingItem>,
+    onSeeAll: () -> Unit,
+    onItemClick: (UpcomingItem) -> Unit
+) {
+    val rowState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val cardRequesters = remember(items.size) { List(items.size) { FocusRequester() } }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = AppPreferences.tr("Phim sắp tới", "Coming soon"),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = ManiFlixColors.textPrimary(),
+                modifier = Modifier.weight(1f)
+            )
+
+            TvActionPill(
+                label = AppPreferences.tr("Xem tất cả", "See all"),
+                onClick = onSeeAll
+            )
+
+            if (items.size > 1) {
+                TvActionPill(
+                    label = "",
+                    icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                    onClick = {
+                        scope.launch {
+                            val first = rowState.firstVisibleItemIndex
+                            val target = if (first <= 0) {
+                                (items.size - 1).coerceAtLeast(0)
+                            } else {
+                                (first - 3).coerceAtLeast(0)
+                            }
+                            rowState.animateScrollToItem(target)
+                        }
+                    }
+                )
+                TvActionPill(
+                    label = "",
+                    icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    onClick = {
+                        scope.launch {
+                            val first = rowState.firstVisibleItemIndex
+                            val target = if (!rowState.canScrollForward || first + 3 >= items.size) {
+                                0
+                            } else {
+                                (first + 3).coerceAtMost(items.lastIndex)
+                            }
+                            rowState.animateScrollToItem(target)
+                        }
+                    }
+                )
+            }
+        }
+
+        LazyRow(
+            state = rowState,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            itemsIndexed(items, key = { _, it -> it.id }, contentType = { _, _ -> "upcoming_tv" }) { idx, item ->
+                TvUpcomingCard(
+                    item = item,
+                    modifier = Modifier
+                        .focusRequester(cardRequesters[idx])
+                        .onPreviewKeyEvent { ev ->
+                            if (items.size > 1 && ev.type == KeyEventType.KeyDown &&
+                                idx == items.lastIndex && ev.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT
+                            ) {
+                                scope.launch {
+                                    rowState.animateScrollToItem(0)
+                                    runCatching { cardRequesters[0].requestFocus() }
+                                }
+                                true
+                            } else {
+                                false
+                            }
+                        },
+                    onClick = { onItemClick(item) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvUpcomingCard(
+    item: UpcomingItem,
+    modifier: Modifier = Modifier,
+    width: Dp = 148.dp,
+    onClick: () -> Unit
+) {
+    val uiLang = AppPreferences.uiLanguage
+    val accent = ManiFlixColors.accent()
+    val textPrimary = ManiFlixColors.textPrimary()
+    val textSecondary = ManiFlixColors.textSecondary()
+    val isReminded = UpcomingReminderHelper.isReminded(item.id)
+    val isAvailable = item.lifecycle == "available" && item.availableSlug.isNotBlank()
+    val isUpdating = item.lifecycle == "updating"
+
+    val badgeBg = when {
+        isAvailable -> Color(0xFF10B981)
+        isUpdating -> Color(0xFFF59E0B)
+        else -> Color(0xCC111216)
+    }
+    val badgeFg = if (isAvailable || isUpdating) Color(0xFF090D16) else Color.White
+
+    Column(
+        modifier = modifier.width(width),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        TvFocusableCard(
+            cornerRadius = 16.dp,
+            scaleOnFocus = 1.06f,
+            onClick = onClick,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(ManiFlixColors.surfaceElevated())
+            ) {
+                CachedPosterImage(
+                    url = item.displayPosterUrl,
+                    fallbackUrl = item.displayBackdropUrl,
+                    contentDescription = item.localizedTitle(uiLang),
+                    contentScale = ContentScale.Crop,
+                    maxWidthPx = 320,
+                    maxHeightPx = 480,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                Text(
+                    text = item.countdownLabel(uiLang),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = badgeFg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .clip(CircleShape)
+                        .background(badgeBg)
+                        .border(0.6.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                        .padding(horizontal = 7.dp, vertical = 2.5.dp)
+                )
+
+                if (isReminded) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(accent)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.NotificationsActive,
+                            contentDescription = null,
+                            tint = ManiFlixColors.onAccent(),
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        Text(
+            text = item.localizedTitle(uiLang),
+            fontSize = 13.sp,
+            lineHeight = 16.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = textPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        val meta = listOfNotNull(
+            item.formattedReleaseDate().takeIf { it.isNotBlank() },
+            item.categoryLabel(uiLang)
+        ).joinToString(" • ")
+        if (meta.isNotBlank()) {
+            Text(
+                text = meta,
+                fontSize = 11.sp,
+                color = textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun TvUpcomingPane(
+    onMovieClick: (slug: String, seedMovie: MovieItem?) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val accent = ManiFlixColors.accent()
+    val textPrimary = ManiFlixColors.textPrimary()
+    val textSecondary = ManiFlixColors.textSecondary()
+    val uiLang = AppPreferences.uiLanguage
+
+    var feed by remember { mutableStateOf<UpcomingFeedResult?>(null) }
+    var isLoading by remember { mutableStateOf(true) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var selectedTab by rememberSaveable { mutableStateOf(TvUpcomingTab.UPCOMING) }
+    var selectedType by rememberSaveable { mutableStateOf(TvUpcomingTypeFilter.ALL) }
+    var selectedItem by remember { mutableStateOf<UpcomingItem?>(null) }
+
+    suspend fun loadUpcoming(forceRefresh: Boolean = false) {
+        isLoading = true
+        errorMsg = null
+        try {
+            feed = ManiFlixApi.fetchUpcoming(forceRefresh = forceRefresh)
+        } catch (t: Throwable) {
+            if (feed == null) {
+                errorMsg = ManiFlixApi.extractErrorMessage(
+                    t,
+                    AppPreferences.tr(
+                        "Chưa tải được lịch phim sắp tới.",
+                        "Could not load upcoming titles."
+                    )
+                )
+            }
+        } finally {
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        loadUpcoming(forceRefresh = false)
+        UpcomingReminderHelper.checkRemindersAndNotify(context)
+    }
+
+    val allFeedMap = remember(feed) {
+        val current = feed ?: return@remember emptyMap()
+        (current.upcoming + current.updating + current.available).associateBy { it.id }
+    }
+
+    val remindedList = remember(UpcomingReminderHelper.reminders, allFeedMap) {
+        UpcomingReminderHelper.reminders.map { saved -> allFeedMap[saved.id] ?: saved }
+    }
+
+    val itemsToShow = remember(feed, remindedList, selectedTab, selectedType) {
+        val raw = when (selectedTab) {
+            TvUpcomingTab.UPCOMING -> feed?.upcoming.orEmpty()
+            TvUpcomingTab.UPDATING -> feed?.updating.orEmpty()
+            TvUpcomingTab.AVAILABLE -> feed?.available.orEmpty()
+            TvUpcomingTab.REMINDERS -> remindedList
+        }
+        if (selectedType == TvUpcomingTypeFilter.ALL) {
+            raw
+        } else {
+            raw.filter { it.category.equals(selectedType.key, ignoreCase = true) }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = AppPreferences.tr("Phim sắp tới", "Coming soon"),
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textPrimary
+                    )
+                    Text(
+                        text = AppPreferences.tr(
+                            "Những bộ phim sắp ra rạp và chuẩn bị lên sóng.",
+                            "Movies and shows heading to theaters and streaming soon."
+                        ),
+                        fontSize = 13.sp,
+                        color = textSecondary
+                    )
+                }
+
+                TvActionPill(
+                    label = AppPreferences.tr("Làm mới", "Refresh"),
+                    icon = Icons.Rounded.Refresh,
+                    onClick = { scope.launch { loadUpcoming(forceRefresh = true) } }
+                )
+            }
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(TvUpcomingTab.entries, key = { it.name }) { tab ->
+                    val count = when (tab) {
+                        TvUpcomingTab.UPCOMING -> feed?.upcoming?.size ?: 0
+                        TvUpcomingTab.UPDATING -> feed?.updating?.size ?: 0
+                        TvUpcomingTab.AVAILABLE -> feed?.available?.size ?: 0
+                        TvUpcomingTab.REMINDERS -> remindedList.size
+                    }
+                    val base = if (uiLang == "en") tab.enLabel else tab.viLabel
+                    TvActionPill(
+                        label = "$base ($count)",
+                        selected = selectedTab == tab,
+                        onClick = { selectedTab = tab }
+                    )
+                }
+            }
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(TvUpcomingTypeFilter.entries, key = { it.key }) { filter ->
+                    TvActionPill(
+                        label = if (uiLang == "en") filter.enLabel else filter.viLabel,
+                        selected = selectedType == filter,
+                        onClick = { selectedType = filter }
+                    )
+                }
+            }
+
+            when {
+                isLoading && feed == null && selectedTab != TvUpcomingTab.REMINDERS -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = accent)
+                    }
+                }
+                errorMsg != null && feed == null && selectedTab != TvUpcomingTab.REMINDERS -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(text = errorMsg ?: "", fontSize = 15.sp, color = textSecondary)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        TvActionPill(
+                            label = AppPreferences.tr("Thử lại", "Try again"),
+                            icon = Icons.Rounded.Refresh,
+                            primary = true,
+                            onClick = { scope.launch { loadUpcoming(forceRefresh = true) } }
+                        )
+                    }
+                }
+                itemsToShow.isEmpty() -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = if (selectedTab == TvUpcomingTab.REMINDERS) {
+                                AppPreferences.tr(
+                                    "Bạn chưa đặt nhắc phim nào.",
+                                    "No reminders saved yet."
+                                )
+                            } else {
+                                AppPreferences.tr(
+                                    "Chưa có phim nào trong mục này.",
+                                    "No titles available in this section."
+                                )
+                            },
+                            fontSize = 15.sp,
+                            color = textSecondary
+                        )
+                    }
+                }
+                else -> {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(5),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                        contentPadding = PaddingValues(bottom = 24.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        gridItems(itemsToShow, key = { it.id }, contentType = { "upcoming_tv" }) { item ->
+                            TvUpcomingCard(
+                                item = item,
+                                width = 148.dp,
+                                onClick = { selectedItem = item }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        selectedItem?.let { current ->
+            TvUpcomingDetailDialog(
+                item = current,
+                onDismiss = { selectedItem = null },
+                onWatchAvailable = { slug ->
+                    selectedItem = null
+                    onMovieClick(slug, null)
+                }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TvUpcomingDetailDialog(
+    item: UpcomingItem,
+    onDismiss: () -> Unit,
+    onWatchAvailable: (slug: String) -> Unit
+) {
+    val context = LocalContext.current
+    val uiLang = AppPreferences.uiLanguage
+    val accent = ManiFlixColors.accent()
+    val surface = ManiFlixColors.surface()
+    val surfaceElevated = ManiFlixColors.surfaceElevated()
+    val borderColor = ManiFlixColors.cardBorder()
+    val textPrimary = ManiFlixColors.textPrimary()
+    val textSecondary = ManiFlixColors.textSecondary()
+
+    var enrichedItem by remember(item.id) { mutableStateOf(item) }
+    var reminderNonce by remember(item.id) { mutableIntStateOf(0) }
+
+    LaunchedEffect(item.id) {
+        runCatching {
+            ManiFlixApi.fetchUpcomingDetail(item.id)
+        }.getOrNull()?.let { fresh ->
+            enrichedItem = fresh
+        }
+    }
+
+    val isReminded = remember(enrichedItem.id, UpcomingReminderHelper.remindedIds, reminderNonce) {
+        UpcomingReminderHelper.isReminded(enrichedItem.id)
+    }
+    val hasWatchSlug = enrichedItem.availableSlug.isNotBlank()
+    val trailerUrl = enrichedItem.resolvedTrailerUrl
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 760.dp)
+                .fillMaxWidth(0.86f)
+                .clip(RoundedCornerShape(22.dp))
+                .background(surface)
+                .border(1.dp, borderColor, RoundedCornerShape(22.dp))
+                .verticalScroll(rememberScrollState())
+                .padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                CachedPosterImage(
+                    url = enrichedItem.displayPosterUrl,
+                    fallbackUrl = enrichedItem.displayBackdropUrl,
+                    contentDescription = enrichedItem.localizedTitle(uiLang),
+                    contentScale = ContentScale.Crop,
+                    maxWidthPx = 300,
+                    maxHeightPx = 450,
+                    modifier = Modifier
+                        .width(142.dp)
+                        .aspectRatio(2f / 3f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(surfaceElevated)
+                        .border(0.8.dp, borderColor, RoundedCornerShape(14.dp))
+                )
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = enrichedItem.countdownLabel(uiLang),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (hasWatchSlug) Color(0xFF090D16) else Color.White,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(
+                                    if (hasWatchSlug) Color(0xFF10B981)
+                                    else if (enrichedItem.lifecycle == "updating") Color(0xFFF59E0B)
+                                    else accent
+                                )
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                        Text(
+                            text = enrichedItem.categoryLabel(uiLang),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = textPrimary,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(surfaceElevated)
+                                .border(0.6.dp, borderColor, CircleShape)
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+
+                    Text(
+                        text = enrichedItem.localizedTitle(uiLang),
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textPrimary
+                    )
+
+                    val sec = enrichedItem.localizedSubtitle(uiLang)
+                    if (sec.isNotBlank()) {
+                        Text(
+                            text = sec,
+                            fontSize = 13.5.sp,
+                            color = textSecondary
+                        )
+                    }
+
+                    val releaseDateStr = enrichedItem.formattedReleaseDate()
+                    if (releaseDateStr.isNotBlank()) {
+                        Text(
+                            text = AppPreferences.tr(
+                                "Lịch ra mắt: $releaseDateStr",
+                                "Release date: $releaseDateStr"
+                            ),
+                            fontSize = 13.sp,
+                            color = accent,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    if (enrichedItem.genres.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            enrichedItem.genres.forEach { genre ->
+                                Text(
+                                    text = genre,
+                                    fontSize = 11.5.sp,
+                                    color = textPrimary,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(surfaceElevated)
+                                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = enrichedItem.overview.ifBlank {
+                            AppPreferences.tr(
+                                "Nội dung chi tiết đang được cập nhật thêm.",
+                                "Synopsis details will be added soon."
+                            )
+                        },
+                        fontSize = 13.5.sp,
+                        lineHeight = 19.sp,
+                        color = textSecondary,
+                        maxLines = 5,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (hasWatchSlug) {
+                    TvActionPill(
+                        label = AppPreferences.tr("Xem phim ngay", "Watch now"),
+                        icon = Icons.Rounded.PlayArrow,
+                        primary = true,
+                        onClick = { onWatchAvailable(enrichedItem.availableSlug) }
+                    )
+                }
+
+                TvActionPill(
+                    label = if (isReminded) {
+                        AppPreferences.tr("Đã đặt nhắc", "Reminded")
+                    } else {
+                        AppPreferences.tr("Nhắc tôi", "Remind me")
+                    },
+                    icon = if (isReminded) {
+                        Icons.Rounded.NotificationsActive
+                    } else {
+                        Icons.Rounded.NotificationsNone
+                    },
+                    selected = isReminded,
+                    onClick = {
+                        val nowReminded = UpcomingReminderHelper.toggleReminder(enrichedItem)
+                        reminderNonce++
+                        AppState.showBanner(
+                            if (nowReminded) {
+                                AppPreferences.tr(
+                                    "Đã lưu nhắc phim sắp tới",
+                                    "Saved to your upcoming reminders"
+                                )
+                            } else {
+                                AppPreferences.tr("Đã bỏ nhắc phim này", "Reminder removed")
+                            }
+                        )
+                    }
+                )
+
+                if (trailerUrl.isNotBlank()) {
+                    TvActionPill(
+                        label = AppPreferences.tr("Xem trailer", "Watch trailer"),
+                        icon = Icons.Rounded.Slideshow,
+                        onClick = {
+                            runCatching {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(trailerUrl)).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(intent)
+                            }.onFailure {
+                                AppState.showBanner(
+                                    AppPreferences.tr(
+                                        "Không mở được liên kết trailer trên thiết bị này",
+                                        "Could not open trailer on this TV"
+                                    )
+                                )
+                            }
+                        }
+                    )
+                }
+
+                TvActionPill(
+                    label = AppPreferences.tr("Đóng", "Close"),
+                    icon = Icons.Rounded.Close,
+                    onClick = onDismiss
+                )
+            }
         }
     }
 }

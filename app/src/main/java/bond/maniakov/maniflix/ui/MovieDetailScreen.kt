@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -78,8 +79,6 @@ import bond.maniakov.maniflix.model.MovieComment
 import bond.maniakov.maniflix.model.MovieDetail
 import bond.maniakov.maniflix.model.MovieItem
 import bond.maniakov.maniflix.ui.theme.ManiFlixColors
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -111,6 +110,7 @@ fun MovieDetailScreen(
     var isFranchiseExpanded by remember(slug) { mutableStateOf(true) }
     var isLoading by remember(slug) { mutableStateOf(true) }
     var errorMsg by remember(slug) { mutableStateOf<String?>(null) }
+    var retryNonce by remember(slug) { mutableIntStateOf(0) }
     var menuExpanded by remember { mutableStateOf(false) }
 
     var likeCount by remember(slug) { mutableIntStateOf(0) }
@@ -137,46 +137,55 @@ fun MovieDetailScreen(
         isCommunityLoading = false
     }
 
-    LaunchedEffect(slug) {
+    LaunchedEffect(slug, retryNonce) {
         isLoading = true
         errorMsg = null
-        try {
+        val loadedMovie = try {
             val result = ManiFlixApi.fetchMovieDetail(slug)
             detail = result.movie
             servers = result.episodes
-            val loadedMovie = result.movie
-            if (loadedMovie == null) {
-                errorMsg = "Không tìm thấy thông tin phim."
-            } else {
-                coroutineScope {
-                    val franchiseJob = async {
-                        runCatching {
-                            ManiFlixApi.fetchFranchise(slug, loadedMovie.name)
-                        }.getOrNull().orEmpty()
-                    }
-                    val relatedJob = async {
-                        val firstCatSlug = loadedMovie.category.firstOrNull { it.slug.isNotBlank() }?.slug
-                        val candidateList = runCatching {
-                            if (firstCatSlug != null) {
-                                ManiFlixApi.fetchCategory(firstCatSlug, 1)
-                            } else {
-                                ManiFlixApi.fetchMovies(1)
-                            }
-                        }.getOrNull().orEmpty().ifEmpty {
-                            runCatching { ManiFlixApi.fetchMovies(1) }.getOrNull().orEmpty()
-                        }
-                        candidateList
-                            .filter { it.slug != slug && !AppState.isBlocked(it.slug) }
-                            .take(12)
-                    }
-                    franchiseSeasons = franchiseJob.await()
-                    relatedMovies = relatedJob.await()
-                }
+            if (result.movie == null) {
+                errorMsg = AppPreferences.tr(
+                    "Không tìm thấy thông tin cho phim này.",
+                    "We couldn't find details for this title."
+                )
             }
+            result.movie
         } catch (t: Throwable) {
-            errorMsg = t.localizedMessage ?: "Không thể tải thông tin phim."
+            errorMsg = ManiFlixApi.extractErrorMessage(
+                t,
+                AppPreferences.tr(
+                    "Chưa tải được thông tin phim. Bạn thử lại nhé.",
+                    "Couldn't load details right now. Please try again."
+                )
+            )
+            null
         } finally {
             isLoading = false
+        }
+
+        if (loadedMovie != null) {
+            // Fetch franchise seasons and related titles concurrently without blocking episodes/play button
+            launch {
+                franchiseSeasons = runCatching {
+                    ManiFlixApi.fetchFranchise(slug, loadedMovie.name)
+                }.getOrNull().orEmpty()
+            }
+            launch {
+                val firstCatSlug = loadedMovie.category.firstOrNull { it.slug.isNotBlank() }?.slug
+                val candidateList = runCatching {
+                    if (firstCatSlug != null) {
+                        ManiFlixApi.fetchCategory(firstCatSlug, 1)
+                    } else {
+                        ManiFlixApi.fetchMovies(1)
+                    }
+                }.getOrNull().orEmpty().ifEmpty {
+                    runCatching { ManiFlixApi.fetchMovies(1) }.getOrNull().orEmpty()
+                }
+                relatedMovies = candidateList
+                    .filter { it.slug != slug && !AppState.isBlocked(it.slug) }
+                    .take(12)
+            }
         }
     }
 
@@ -277,12 +286,43 @@ fun MovieDetailScreen(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                 }
-                Text(
-                    text = errorMsg ?: "",
-                    fontSize = 14.sp,
-                    color = textSecondary,
-                    modifier = Modifier.padding(horizontal = if (isTwoPane) 20.dp else 16.dp)
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = if (isTwoPane) 20.dp else 16.dp, vertical = 12.dp)
+                        .then(appleGlassSurfaceModifier(cornerRadius = 16.dp))
+                        .padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = errorMsg ?: "",
+                        fontSize = 14.sp,
+                        color = textSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                    Button(
+                        onClick = {
+                            triggerHaptic(haptic)
+                            retryNonce++
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = accent)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            tint = ManiFlixColors.onAccent(),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = AppPreferences.tr("Thử lại", "Try again"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = ManiFlixColors.onAccent()
+                        )
+                    }
+                }
             } else {
                 detail?.let { movie ->
                     val activeEpisodes = servers.getOrNull(selectedServerIdx)?.serverData.orEmpty()

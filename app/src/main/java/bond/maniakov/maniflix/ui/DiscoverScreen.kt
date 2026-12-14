@@ -75,6 +75,8 @@ import bond.maniakov.maniflix.data.ManiFlixApi
 import bond.maniakov.maniflix.data.SeasonalThemeManager
 import bond.maniakov.maniflix.model.HistoryEntry
 import bond.maniakov.maniflix.model.MovieItem
+import bond.maniakov.maniflix.model.UpcomingFeedResult
+import bond.maniakov.maniflix.model.UpcomingItem
 import bond.maniakov.maniflix.ui.theme.ManiFlixColors
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -107,6 +109,7 @@ internal fun adaptiveGridColumns(screenWidthDp: Int): Int = when {
 @Composable
 fun DiscoverScreen(
     bottomContentPadding: Dp = 16.dp,
+    onOpenUpcoming: (UpcomingFeedResult?) -> Unit = {},
     onMovieClick: (slug: String, seedMovie: MovieItem?) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -121,6 +124,8 @@ fun DiscoverScreen(
     var singleMovies by remember { mutableStateOf<List<MovieItem>>(emptyList()) }
     var animeMovies by remember { mutableStateOf<List<MovieItem>>(emptyList()) }
     var filteredMovies by remember { mutableStateOf<List<MovieItem>>(emptyList()) }
+    var upcomingFeed by remember { mutableStateOf<UpcomingFeedResult?>(null) }
+    var selectedUpcomingItem by remember { mutableStateOf<UpcomingItem?>(null) }
 
     var selectedCategory by remember { mutableStateOf(DISCOVER_CATEGORIES.first()) }
     var currentPage by remember { mutableIntStateOf(1) }
@@ -134,6 +139,11 @@ fun DiscoverScreen(
     suspend fun loadCatalog(refreshing: Boolean = false) {
         if (refreshing) isRefreshing = true else isLoading = true
         errorMessage = null
+        scope.launch {
+            runCatching {
+                ManiFlixApi.fetchUpcoming(forceRefresh = refreshing)
+            }.getOrNull()?.let { upcomingFeed = it }
+        }
         try {
             val boot = AppState.fetchBootstrapDiscover(forceRefresh = refreshing)
             if (boot.heroMovies.isNotEmpty()) {
@@ -233,6 +243,12 @@ fun DiscoverScreen(
     val visibleSingle = (singleMovies.ifEmpty { heroMovies.drop(4).take(12) })
         .filter { !AppState.isBlocked(it.slug) }
     val visibleAnime = animeMovies.filter { !AppState.isBlocked(it.slug) }
+    val visibleUpcoming = remember(upcomingFeed) {
+        val feed = upcomingFeed ?: return@remember emptyList()
+        (feed.upcoming + feed.updating + feed.available)
+            .distinctBy { it.id }
+            .take(18)
+    }
     val showSeasonalSection = selectedCategory.apiSlug == null &&
         SeasonalThemeManager.seasonalThemeEnabled &&
         !SeasonalThemeManager.activeSeason.equals("none", ignoreCase = true) &&
@@ -494,6 +510,16 @@ fun DiscoverScreen(
                     }
 
                     if (selectedCategory.apiSlug == null) {
+                        if (visibleUpcoming.isNotEmpty()) {
+                            item(key = "rail_upcoming") {
+                                UpcomingHorizontalRail(
+                                    items = visibleUpcoming,
+                                    cardWidth = railCardWidth,
+                                    onSeeAll = { onOpenUpcoming(upcomingFeed) },
+                                    onItemClick = { selectedUpcomingItem = it }
+                                )
+                            }
+                        }
                         if (visibleSeries.isNotEmpty()) {
                             item(key = "rail_series") {
                                 HorizontalMovieRail(
@@ -631,6 +657,17 @@ fun DiscoverScreen(
         }
 
         SeasonalParticlesOverlay(modifier = Modifier.fillMaxSize())
+
+        selectedUpcomingItem?.let { currentUpcoming ->
+            UpcomingDetailBottomSheet(
+                item = currentUpcoming,
+                onDismiss = { selectedUpcomingItem = null },
+                onWatchAvailable = { slug ->
+                    selectedUpcomingItem = null
+                    onMovieClick(slug, null)
+                }
+            )
+        }
 
         // Slim transparent Editorial Noir top header: Kinetic Slash badge + scrollable pill chips + profile button
         Row(
@@ -1235,6 +1272,124 @@ private fun HorizontalMovieRail(
                         onClick = { onMovieClick(movie.slug, movie) }
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpcomingHorizontalRail(
+    items: List<UpcomingItem>,
+    cardWidth: Dp = 120.dp,
+    onSeeAll: () -> Unit,
+    onItemClick: (UpcomingItem) -> Unit
+) {
+    val textPrimary = ManiFlixColors.textPrimary()
+    val accent = ManiFlixColors.accent()
+    val surfaceElevated = ManiFlixColors.surfaceElevated()
+    val borderColor = ManiFlixColors.cardBorder()
+    val railState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = AppPreferences.tr("Phim sắp tới", "Coming soon"),
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                color = textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+
+            Text(
+                text = AppPreferences.tr("Xem tất cả", "See all"),
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = accent,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(surfaceElevated.copy(alpha = 0.9f))
+                    .border(0.75.dp, accent.copy(alpha = 0.45f), CircleShape)
+                    .clickable(onClick = onSeeAll)
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            )
+
+            if (items.size > 1) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(surfaceElevated.copy(alpha = 0.9f))
+                        .border(0.75.dp, borderColor, CircleShape)
+                        .clickable {
+                            scope.launch {
+                                val first = railState.firstVisibleItemIndex
+                                val target = if (first <= 0) {
+                                    (items.size - 1).coerceAtLeast(0)
+                                } else {
+                                    (first - 2).coerceAtLeast(0)
+                                }
+                                railState.animateScrollToItem(target)
+                            }
+                        }
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = "Trước",
+                        tint = textPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(surfaceElevated.copy(alpha = 0.9f))
+                        .border(0.75.dp, borderColor, CircleShape)
+                        .clickable {
+                            scope.launch {
+                                val first = railState.firstVisibleItemIndex
+                                val target = if (!railState.canScrollForward || first + 2 >= items.size) {
+                                    0
+                                } else {
+                                    (first + 2).coerceAtMost(items.lastIndex)
+                                }
+                                railState.animateScrollToItem(target)
+                            }
+                        }
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = "Tiếp",
+                        tint = textPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+
+        LazyRow(
+            state = railState,
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
+        ) {
+            items(items, key = { it.id }, contentType = { "upcoming_card" }) { item ->
+                UpcomingPosterCard(
+                    item = item,
+                    modifier = Modifier.width(cardWidth),
+                    onClick = { onItemClick(item) }
+                )
             }
         }
     }

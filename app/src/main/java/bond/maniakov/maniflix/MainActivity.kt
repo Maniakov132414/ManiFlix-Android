@@ -83,8 +83,10 @@ import bond.maniakov.maniflix.data.AppPreferences
 import bond.maniakov.maniflix.data.AppState
 import bond.maniakov.maniflix.data.CustomFontManager
 import bond.maniakov.maniflix.data.SeasonalThemeManager
+import bond.maniakov.maniflix.data.UpcomingReminderHelper
 import bond.maniakov.maniflix.data.UpdateManager
 import bond.maniakov.maniflix.model.MovieItem
+import bond.maniakov.maniflix.model.UpcomingFeedResult
 import bond.maniakov.maniflix.player.ManiFlixPlayerScreen
 import bond.maniakov.maniflix.player.OrientationHelper
 import bond.maniakov.maniflix.player.PlayerEngine
@@ -100,6 +102,7 @@ import bond.maniakov.maniflix.ui.SecretCatalogScreen
 import bond.maniakov.maniflix.ui.SearchScreen
 import bond.maniakov.maniflix.ui.SettingsScreen
 import bond.maniakov.maniflix.ui.TvShellScreen
+import bond.maniakov.maniflix.ui.UpcomingScreen
 import bond.maniakov.maniflix.ui.UpdatePromptDialog
 import bond.maniakov.maniflix.ui.appleGlassSurfaceModifier
 import bond.maniakov.maniflix.ui.theme.ManiFlixColors
@@ -117,6 +120,7 @@ class MainActivity : ComponentActivity() {
         AppPreferences.init(applicationContext)
         CustomFontManager.init(applicationContext)
         AppState.init(applicationContext)
+        UpcomingReminderHelper.init(applicationContext)
         SeasonalThemeManager.init(applicationContext)
         SeasonalThemeManager.refresh(force = true)
         AppState.onLaunchInternalPlayer = { ctx, movie, servers, serverIdx, episodeIdx, resumeSec ->
@@ -247,12 +251,17 @@ private fun RootScaffold(
     onClosePlayer: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.DISCOVER) }
+    var showUpcomingScreen by rememberSaveable { mutableStateOf(false) }
+    var cachedUpcomingFeed by remember { mutableStateOf<UpcomingFeedResult?>(null) }
     val detailStack = remember { mutableStateListOf<DetailNavEntry>() }
+
+    val rootContext = LocalContext.current
 
     LaunchedEffect(Unit) {
         AppState.bootstrapSession()
         AppState.refreshActiveAnnouncement()
         UpdateManager.checkForUpdates(manual = false)
+        UpcomingReminderHelper.checkRemindersAndNotify(rootContext)
     }
 
     val isAdminUser = AppState.isLoggedIn && (AppState.currentUser?.hasAdminAccess == true)
@@ -262,7 +271,6 @@ private fun RootScaffold(
         }
     }
 
-    val rootContext = LocalContext.current
     val incomingDeepLink = AppState.deepLinkSlug
     LaunchedEffect(incomingDeepLink) {
         if (!incomingDeepLink.isNullOrBlank()) {
@@ -285,6 +293,9 @@ private fun RootScaffold(
 
     BackHandler(enabled = !isPlayerOverlayVisible && detailStack.isNotEmpty()) {
         detailStack.removeAt(detailStack.lastIndex)
+    }
+    BackHandler(enabled = !isPlayerOverlayVisible && detailStack.isEmpty() && showUpcomingScreen) {
+        showUpcomingScreen = false
     }
 
     val bg = ManiFlixColors.background()
@@ -350,6 +361,7 @@ private fun RootScaffold(
                                 .background(if (selected) accent.copy(alpha = 0.16f) else Color.Transparent)
                                 .clickable {
                                     selectedTab = tab
+                                    showUpcomingScreen = false
                                     detailStack.clear()
                                 }
                                 .padding(vertical = 10.dp, horizontal = 4.dp),
@@ -436,6 +448,7 @@ private fun RootScaffold(
                                                 .background(if (selected) accent.copy(alpha = 0.16f) else Color.Transparent)
                                                 .clickable {
                                                     selectedTab = tab
+                                                    showUpcomingScreen = false
                                                     detailStack.clear()
                                                 }
                                                 .padding(vertical = 7.dp, horizontal = 4.dp),
@@ -484,12 +497,29 @@ private fun RootScaffold(
                     )
                 } else {
                     when (selectedTab) {
-                        MainTab.DISCOVER -> DiscoverScreen(
-                            bottomContentPadding = bottomPadding,
-                            onMovieClick = { slug, seed ->
-                                detailStack.add(DetailNavEntry(slug, seed))
+                        MainTab.DISCOVER -> {
+                            if (showUpcomingScreen) {
+                                UpcomingScreen(
+                                    bottomContentPadding = bottomPadding,
+                                    initialFeed = cachedUpcomingFeed,
+                                    onBack = { showUpcomingScreen = false },
+                                    onMovieClick = { slug, seed ->
+                                        detailStack.add(DetailNavEntry(slug, seed))
+                                    }
+                                )
+                            } else {
+                                DiscoverScreen(
+                                    bottomContentPadding = bottomPadding,
+                                    onOpenUpcoming = { feed ->
+                                        cachedUpcomingFeed = feed
+                                        showUpcomingScreen = true
+                                    },
+                                    onMovieClick = { slug, seed ->
+                                        detailStack.add(DetailNavEntry(slug, seed))
+                                    }
+                                )
                             }
-                        )
+                        }
 
                         MainTab.SEARCH -> SearchScreen(
                             bottomContentPadding = bottomPadding,

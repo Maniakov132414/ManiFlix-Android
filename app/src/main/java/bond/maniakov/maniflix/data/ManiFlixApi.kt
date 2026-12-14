@@ -26,6 +26,11 @@ import bond.maniakov.maniflix.model.MovieDetailResult
 import bond.maniakov.maniflix.model.MovieItem
 import bond.maniakov.maniflix.model.MovieTag
 import bond.maniakov.maniflix.model.TitleLocalizer
+import bond.maniakov.maniflix.model.UpcomingCounts
+import bond.maniakov.maniflix.model.UpcomingFeedResult
+import bond.maniakov.maniflix.model.UpcomingItem
+import bond.maniakov.maniflix.model.UpcomingReminderCheckResult
+import bond.maniakov.maniflix.model.UpcomingReminderStatus
 import bond.maniakov.maniflix.model.UserInfo
 import bond.maniakov.maniflix.model.UserThemeConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -67,7 +72,7 @@ object ManiFlixApi {
     private const val READ_TIMEOUT_SEC = 18L
     private const val WRITE_TIMEOUT_SEC = 18L
     private const val DISK_CACHE_BYTES = 64L * 1024L * 1024L
-    private const val USER_AGENT = "ManiFlix-Android/3.3.1"
+    private const val USER_AGENT = "ManiFlix-Android/3.4.0"
 
     private const val CF_PING_URL = "https://speed.cloudflare.com/__down?bytes=0"
     private const val CF_DOWN_5MB_URL = "https://speed.cloudflare.com/__down?bytes=5000000"
@@ -458,6 +463,86 @@ object ManiFlixApi {
         val movie = movieObj?.let { parseMovieDetail(it) }
         val episodes = parseEpisodeServers(obj.optJSONArray("episodes"))
         return MovieDetailResult(movie = movie, episodes = episodes)
+    }
+
+    suspend fun fetchUpcoming(forceRefresh: Boolean = false): UpcomingFeedResult {
+        val obj = requestJsonObject("/api/upcoming", forceRefresh = forceRefresh)
+        val countsObj = obj.optJSONObject("counts")
+        val counts = UpcomingCounts(
+            upcoming = parseFlexInt(countsObj?.opt("upcoming")),
+            updating = parseFlexInt(countsObj?.opt("updating")),
+            available = parseFlexInt(countsObj?.opt("available")),
+            hidden = parseFlexInt(countsObj?.opt("hidden"))
+        )
+        return UpcomingFeedResult(
+            ok = obj.optBoolean("ok", true),
+            today = obj.optString("today", ""),
+            updatedAt = parseFlexLong(obj.opt("updatedAt")),
+            counts = counts,
+            upcoming = parseUpcomingList(obj.optJSONArray("upcoming")),
+            updating = parseUpcomingList(obj.optJSONArray("updating")),
+            available = parseUpcomingList(obj.optJSONArray("available"))
+        )
+    }
+
+    suspend fun fetchUpcomingDetail(id: String, forceRefresh: Boolean = false): UpcomingItem? {
+        val obj = requestJsonObject(
+            pathAndQuery = "/api/upcoming/detail?id=${encodeQuery(id)}",
+            forceRefresh = forceRefresh
+        )
+        return obj.optJSONObject("item")?.let { parseUpcomingItem(it) }
+    }
+
+    suspend fun checkUpcomingReminders(items: List<UpcomingItem>): UpcomingReminderCheckResult {
+        if (items.isEmpty()) {
+            return UpcomingReminderCheckResult(ok = true)
+        }
+        val payloadArr = JSONArray()
+        items.forEach { item ->
+            payloadArr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    if (item.title.isNotBlank()) put("title", item.title)
+                    if (item.originTitle.isNotBlank()) put("originTitle", item.originTitle)
+                    if (item.releaseDate.isNotBlank()) put("releaseDate", item.releaseDate)
+                }
+            )
+        }
+        val body = JSONObject().put("items", payloadArr)
+        val obj = requestJsonObject(
+            pathAndQuery = "/api/upcoming/check-reminders",
+            method = "POST",
+            body = body
+        )
+        val statusesObj = obj.optJSONObject("statuses")
+        val statusMap = LinkedHashMap<String, UpcomingReminderStatus>()
+        if (statusesObj != null) {
+            val keys = statusesObj.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                val s = statusesObj.optJSONObject(id) ?: continue
+                val daysRaw = s.opt("daysUntil")
+                val daysVal = if (daysRaw != null && daysRaw != JSONObject.NULL) {
+                    daysRaw.toString().trim().toIntOrNull()
+                } else {
+                    null
+                }
+                statusMap[id] = UpcomingReminderStatus(
+                    id = id,
+                    lifecycle = s.optString("lifecycle", "upcoming"),
+                    availableSlug = s.optString("availableSlug", "").trim(),
+                    releaseDate = s.optString("releaseDate", "").trim(),
+                    daysUntil = daysVal,
+                    title = s.optString("title", "").trim(),
+                    poster = s.optString("poster", "").trim()
+                )
+            }
+        }
+        return UpcomingReminderCheckResult(
+            ok = obj.optBoolean("ok", true),
+            today = obj.optString("today", ""),
+            statuses = statusMap
+        )
     }
 
     suspend fun fetchFranchise(slug: String, title: String = ""): List<FranchiseSeason> {
@@ -1075,6 +1160,7 @@ object ManiFlixApi {
             pathAndQuery.startsWith("/api/movies") -> 60_000L
             pathAndQuery.startsWith("/api/category") -> 60_000L
             pathAndQuery.startsWith("/api/search") -> 60_000L
+            pathAndQuery.startsWith("/api/upcoming") -> 120_000L
             else -> 0L
         }
     }
@@ -1211,6 +1297,46 @@ object ManiFlixApi {
             )
         }
         return list
+    }
+
+    internal fun parseUpcomingList(arr: JSONArray?): List<UpcomingItem> {
+        if (arr == null) return emptyList()
+        val list = ArrayList<UpcomingItem>(arr.length())
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            parseUpcomingItem(obj)?.let { list.add(it) }
+        }
+        return list
+    }
+
+    internal fun parseUpcomingItem(o: JSONObject): UpcomingItem? {
+        val id = o.optString("id", "").trim()
+        if (id.isEmpty()) return null
+        val daysRaw = o.opt("daysUntil")
+        val daysVal = if (daysRaw != null && daysRaw != JSONObject.NULL) {
+            daysRaw.toString().trim().toIntOrNull()
+        } else {
+            null
+        }
+        return UpcomingItem(
+            id = id,
+            title = o.optString("title", "").trim(),
+            originTitle = o.optString("originTitle", "").trim(),
+            enTitle = o.optString("enTitle", "").trim(),
+            category = o.optString("category", "movie").trim().lowercase().ifBlank { "movie" },
+            releaseDate = o.optString("releaseDate", "").trim(),
+            poster = o.optString("poster", "").trim(),
+            backdrop = o.optString("backdrop", "").trim(),
+            overview = o.optString("overview", "").trim(),
+            genres = parseStringList(o.opt("genres")),
+            trailerKey = o.optString("trailerKey", "").trim(),
+            trailerUrl = o.optString("trailerUrl", "").trim(),
+            pinned = o.optBoolean("pinned", false),
+            daysUntil = daysVal,
+            hypeScore = parseFlexInt(o.opt("hypeScore")),
+            lifecycle = o.optString("lifecycle", "upcoming").trim().lowercase().ifBlank { "upcoming" },
+            availableSlug = o.optString("availableSlug", "").trim()
+        )
     }
 
     private fun parseMovieDetail(m: JSONObject): MovieDetail {

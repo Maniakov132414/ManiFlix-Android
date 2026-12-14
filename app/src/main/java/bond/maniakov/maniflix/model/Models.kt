@@ -698,3 +698,130 @@ data class AndroidVersionConfig(
     val releasePageUrl: String = "",
     val variants: List<AppVariantInfo> = emptyList()
 )
+
+data class UpcomingCounts(
+    val upcoming: Int = 0,
+    val updating: Int = 0,
+    val available: Int = 0,
+    val hidden: Int = 0
+)
+
+data class UpcomingItem(
+    val id: String = "",
+    val title: String = "",
+    val originTitle: String = "",
+    val enTitle: String = "",
+    val category: String = "movie",
+    val releaseDate: String = "",
+    val poster: String = "",
+    val backdrop: String = "",
+    val overview: String = "",
+    val genres: List<String> = emptyList(),
+    val trailerKey: String = "",
+    val trailerUrl: String = "",
+    val pinned: Boolean = false,
+    val daysUntil: Int? = null,
+    val hypeScore: Int = 0,
+    val lifecycle: String = "upcoming",
+    val availableSlug: String = ""
+) {
+    val displayPosterUrl: String
+        get() = ImageUrlResolver.resolve(poster.ifBlank { backdrop })
+
+    val displayBackdropUrl: String
+        get() = ImageUrlResolver.resolve(backdrop.ifBlank { poster })
+
+    val resolvedTrailerUrl: String
+        get() = when {
+            trailerUrl.isNotBlank() -> trailerUrl.trim()
+            trailerKey.isNotBlank() -> "https://www.youtube.com/watch?v=${trailerKey.trim()}"
+            else -> ""
+        }
+
+    fun localizedTitle(uiLang: String): String {
+        val vi = title.trim()
+        val en = enTitle.trim().ifBlank { originTitle.trim() }
+        return if (uiLang == "en") {
+            en.ifBlank { vi }.ifBlank { id }
+        } else {
+            vi.ifBlank { en }.ifBlank { id }
+        }
+    }
+
+    fun localizedSubtitle(uiLang: String): String {
+        val primary = localizedTitle(uiLang)
+        val primaryKey = TitleLocalizer.normKey(primary)
+        val candidates = if (uiLang == "en") {
+            listOf(title.trim(), originTitle.trim())
+        } else {
+            listOf(originTitle.trim(), enTitle.trim())
+        }
+        return candidates.firstOrNull { cand ->
+            cand.isNotBlank() && !TitleLocalizer.isPureCJK(cand) && TitleLocalizer.normKey(cand) != primaryKey
+        }.orEmpty()
+    }
+
+    fun categoryLabel(uiLang: String): String = when (category.trim().lowercase()) {
+        "series" -> if (uiLang == "en") "Series" else "Phim bộ"
+        "anime" -> "Anime"
+        else -> if (uiLang == "en") "Movie" else "Phim lẻ"
+    }
+
+    fun formattedReleaseDate(): String {
+        val raw = releaseDate.trim()
+        val match = DATE_REGEX.matchEntire(raw) ?: return raw
+        val (year, month, day) = match.destructured
+        return "$day/$month/$year"
+    }
+
+    fun countdownLabel(uiLang: String): String {
+        val isEn = uiLang == "en"
+        if (lifecycle == "available" && availableSlug.isNotBlank()) {
+            return if (isEn) "Ready to watch" else "Đã có bản xem"
+        }
+        if (lifecycle == "updating") {
+            return if (isEn) "Updating" else "Chờ cập nhật"
+        }
+        val days = daysUntil
+        return when {
+            days == null -> if (isEn) "Coming soon" else "Sắp chiếu"
+            days == 0 -> if (isEn) "Out today" else "Ra mắt hôm nay"
+            days == 1 -> if (isEn) "Tomorrow" else "Ngày mai"
+            days in 2..30 -> if (isEn) "In $days days" else "Còn $days ngày"
+            days > 30 -> formattedReleaseDate().ifBlank {
+                if (isEn) "In $days days" else "Còn $days ngày"
+            }
+            else -> if (isEn) "Awaiting stream" else "Chờ cập nhật"
+        }
+    }
+
+    companion object {
+        private val DATE_REGEX = Regex("^(\\d{4})-(\\d{2})-(\\d{2})$")
+    }
+}
+
+data class UpcomingFeedResult(
+    val ok: Boolean = true,
+    val today: String = "",
+    val updatedAt: Long = 0L,
+    val counts: UpcomingCounts = UpcomingCounts(),
+    val upcoming: List<UpcomingItem> = emptyList(),
+    val updating: List<UpcomingItem> = emptyList(),
+    val available: List<UpcomingItem> = emptyList()
+)
+
+data class UpcomingReminderStatus(
+    val id: String = "",
+    val lifecycle: String = "upcoming",
+    val availableSlug: String = "",
+    val releaseDate: String = "",
+    val daysUntil: Int? = null,
+    val title: String = "",
+    val poster: String = ""
+)
+
+data class UpcomingReminderCheckResult(
+    val ok: Boolean = true,
+    val today: String = "",
+    val statuses: Map<String, UpcomingReminderStatus> = emptyMap()
+)
