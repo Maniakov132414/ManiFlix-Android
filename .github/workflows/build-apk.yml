@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - preview/film-recommendations
+      - preview/surface-duo
   workflow_dispatch:
 
 permissions:
@@ -208,3 +209,35 @@ jobs:
             sleep 12
           done
           exit 1
+
+  duo-preview:
+    if: github.ref_name == 'preview/surface-duo'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - run: gradle :app:assembleMobileDebug --no-daemon
+      - run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          script: bash .github/scripts/duo-preview.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Duo-preview
+          path: previews/

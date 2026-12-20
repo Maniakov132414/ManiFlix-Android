@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -118,6 +119,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         AppPreferences.init(applicationContext)
+        if (BuildConfig.DEBUG && intent.hasExtra("previewFold")) AppPreferences.hasCompletedLanguageSetup = true
         CustomFontManager.init(applicationContext)
         AppState.init(applicationContext)
         UpcomingReminderHelper.init(applicationContext)
@@ -310,7 +312,13 @@ private fun RootScaffold(
             .fillMaxSize()
             .background(bg)
     ) {
-        val isWideScreen = maxWidth >= 600.dp && maxHeight >= 360.dp
+        val split = if (isTvMode || isPiP) null else windowDivider(constraints.maxWidth, constraints.maxHeight)
+        val primary = pane(split, true)
+        val secondary = pane(split, false)
+        if (split != null) Box(Modifier.fillMaxSize().background(Color.Black))
+        val paneSize = with(androidx.compose.ui.platform.LocalDensity.current) { split?.start?.toDp() }
+        val isWideScreen = (if (split?.vertical == true) paneSize!! else maxWidth) >= 600.dp &&
+            (if (split?.vertical == false) paneSize!! else maxHeight) >= 360.dp
         if (isTvMode) {
             val currentDetail = detailStack.lastOrNull()
             TvShellScreen(
@@ -329,7 +337,7 @@ private fun RootScaffold(
                 }
             )
         } else {
-            Row(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.captionBar)) {
+            Row(modifier = primary.fillMaxSize().windowInsetsPadding(WindowInsets.captionBar)) {
             val borderColor = ManiFlixColors.cardBorder()
             val visibleTabs = MainTab.entries.filter { tab ->
                 (tab != MainTab.SECRET || AppState.secretMode) &&
@@ -480,7 +488,7 @@ private fun RootScaffold(
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                 CompositionLocalProvider(LocalContentWidthDp provides maxWidth.value.toInt()) {
                 val bottomPadding = innerPadding.calculateBottomPadding() + 12.dp
-                val currentDetail = detailStack.lastOrNull()
+                val currentDetail = detailStack.lastOrNull().takeIf { split == null }
                 if (currentDetail != null) {
                     MovieDetailScreen(
                         slug = currentDetail.slug,
@@ -563,9 +571,25 @@ private fun RootScaffold(
         }
         }
 
+        if (split != null) {
+            BoxWithConstraints(secondary.fillMaxSize().background(bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
+                CompositionLocalProvider(LocalContentWidthDp provides maxWidth.value.toInt()) {
+                    val detail = detailStack.lastOrNull()
+                    when {
+                        isPlayerOverlayVisible && activeEngine != null -> CompanionControls(activeEngine)
+                        detail != null -> MovieDetailScreen(
+                            slug = detail.slug, seedMovie = detail.seedMovie, bottomContentPadding = 16.dp,
+                            onBack = { if (detailStack.isNotEmpty()) detailStack.removeAt(detailStack.lastIndex) },
+                            onSelectMovie = { slug, seed -> detailStack.add(DetailNavEntry(slug, seed)) }
+                        )
+                        else -> SearchScreen { slug, seed -> detailStack.add(DetailNavEntry(slug, seed)) }
+                    }
+                }
+            }
+        }
         if (isPlayerOverlayVisible && activeEngine != null) {
             Box(
-                modifier = Modifier
+                modifier = primary
                     .fillMaxSize()
                     .background(Color.Black)
                     .windowInsetsPadding(WindowInsets.captionBar)
@@ -742,13 +766,13 @@ private fun RootScaffold(
         }
 
         if (!AppPreferences.hasCompletedLanguageSetup) {
-            LanguageOnboardingOverlay(
+            Box(primary.fillMaxSize()) { LanguageOnboardingOverlay(
                 onSelectLanguage = { lang ->
                     AppPreferences.uiLanguage = lang
                     AppPreferences.defaultSubtitleLang = lang
                     AppPreferences.hasCompletedLanguageSetup = true
                 }
-            )
+            ) }
         }
     }
 }

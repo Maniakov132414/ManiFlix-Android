@@ -9,8 +9,8 @@ import androidx.compose.runtime.setValue
 import bond.maniakov.maniflix.model.AndroidVersionConfig
 
 object UpdateManager {
-    const val currentVersion = "3.5.0-beta.1"
-    const val currentBuild = "350"
+    const val currentVersion = "3.5.0-beta.2"
+    const val currentBuild = "351"
     const val displayVersion = "$currentVersion ($currentBuild)"
 
     private const val PREFS_NAME = "maniflix_update"
