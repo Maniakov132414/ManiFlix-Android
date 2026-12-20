@@ -91,7 +91,6 @@ import bond.maniakov.maniflix.model.MovieItem
 import bond.maniakov.maniflix.model.UpcomingFeedResult
 import bond.maniakov.maniflix.player.ManiFlixPlayerScreen
 import bond.maniakov.maniflix.player.OrientationHelper
-import bond.maniakov.maniflix.player.findActivity
 import bond.maniakov.maniflix.player.PlayerEngine
 import bond.maniakov.maniflix.player.PlayerSessionHolder
 import bond.maniakov.maniflix.ui.AdminScreen
@@ -255,8 +254,7 @@ private fun RootScaffold(
     onEnterPiP: () -> Unit,
     onClosePlayer: () -> Unit
 ) {
-    val startMusic = BuildConfig.DEBUG && LocalContext.current.findActivity()?.intent?.hasExtra("previewMusic") == true
-    var selectedTab by rememberSaveable { mutableStateOf(if (startMusic) MainTab.MUSIC else MainTab.DISCOVER) }
+    var selectedTab by rememberSaveable { mutableStateOf(MainTab.DISCOVER) }
     var showUpcomingScreen by rememberSaveable { mutableStateOf(false) }
     var cachedUpcomingFeed by remember { mutableStateOf<UpcomingFeedResult?>(null) }
     val detailStack = remember { mutableStateListOf<DetailNavEntry>() }

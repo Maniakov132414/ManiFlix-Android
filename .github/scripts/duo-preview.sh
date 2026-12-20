@@ -21,9 +21,8 @@ capture Tabletop 10
 adb shell wm size 1350x1800
 capture Phone 8
 
-adb shell am force-stop "$app"
-adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$app" --ez previewFold true --ez previewMusic true
-capture Music 14
-
+# Exercise the real bottom tab after changing posture without restarting.
+adb shell input tap 675 1530
+capture Music 18
 adb logcat -d -s chromium:E | tail -n 12
 grep -q 'android.webkit.WebView' previews/Music.xml
