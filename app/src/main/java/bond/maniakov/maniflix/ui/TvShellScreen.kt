@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Slideshow
@@ -130,6 +131,7 @@ private enum class TvTab(val label: String, val icon: ImageVector) {
     DISCOVER("Trang chủ", Icons.Rounded.VideoLibrary),
     UPCOMING("Sắp tới", Icons.Rounded.Event),
     SEARCH("Tìm kiếm", Icons.Rounded.Search),
+    MUSIC("Nhạc", Icons.Rounded.MusicNote),
     LIBRARY("Tủ phim", Icons.Rounded.Bookmarks),
     NETWORK("Kiểm tra mạng", Icons.Rounded.NetworkCheck),
     SECRET("Bí mật", Icons.Rounded.VideoLibrary),
@@ -349,6 +351,7 @@ fun TvShellScreen(
                         onMovieClick = onMovieClick
                     )
                     TvTab.UPCOMING -> TvUpcomingPane(onMovieClick = onMovieClick)
+                    TvTab.MUSIC -> bond.maniakov.maniflix.MusicPane()
                     TvTab.SEARCH -> TvSearchPane(onMovieClick = onMovieClick)
                     TvTab.LIBRARY -> TvLibraryPane(onMovieClick = onMovieClick)
                     TvTab.NETWORK -> DeviceMonitorScreen(

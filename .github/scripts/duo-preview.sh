@@ -20,3 +20,6 @@ adb shell wm size 1800x2784
 capture Tabletop 10
 adb shell wm size 1350x1800
 capture Phone 8
+
+adb shell am start -S -W -n "$app/.MainActivity" --ez previewFold true --ez previewMusic true
+capture Music 14

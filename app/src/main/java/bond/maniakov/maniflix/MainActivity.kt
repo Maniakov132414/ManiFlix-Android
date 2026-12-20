@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -234,6 +235,7 @@ private enum class MainTab(
 ) {
     DISCOVER("Trang chủ", Icons.Rounded.VideoLibrary),
     SEARCH("Tìm kiếm", Icons.Rounded.Search),
+    MUSIC("Nhạc", Icons.Rounded.MusicNote),
     LIBRARY("Tủ phim", Icons.Rounded.Bookmarks),
     SECRET("Bí mật", Icons.Rounded.VideoLibrary),
     ADMIN("Admin", Icons.Rounded.AdminPanelSettings),
@@ -252,7 +254,8 @@ private fun RootScaffold(
     onEnterPiP: () -> Unit,
     onClosePlayer: () -> Unit
 ) {
-    var selectedTab by rememberSaveable { mutableStateOf(MainTab.DISCOVER) }
+    val startMusic = BuildConfig.DEBUG && (LocalContext.current as? android.app.Activity)?.intent?.hasExtra("previewMusic") == true
+    var selectedTab by rememberSaveable { mutableStateOf(if (startMusic) MainTab.MUSIC else MainTab.DISCOVER) }
     var showUpcomingScreen by rememberSaveable { mutableStateOf(false) }
     var cachedUpcomingFeed by remember { mutableStateOf<UpcomingFeedResult?>(null) }
     val detailStack = remember { mutableStateListOf<DetailNavEntry>() }
@@ -529,6 +532,7 @@ private fun RootScaffold(
                             }
                         }
 
+                        MainTab.MUSIC -> MusicPane(Modifier.padding(bottom = bottomPadding))
                         MainTab.SEARCH -> SearchScreen(
                             bottomContentPadding = bottomPadding,
                             onMovieClick = { slug, seed ->
