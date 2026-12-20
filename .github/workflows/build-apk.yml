@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - preview/film-recommendations
   workflow_dispatch:
 
 permissions:
@@ -186,6 +187,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          grep -q 'versionName = "3.4.0"' app/build.gradle.kts || exit 0
           NOTES="ManiFlix Native Android & Android TV v3.4.0 (Build 340)
           - Tải trang chi tiết phim nhanh hơn: hiện nút Phát và danh sách tập ngay khi có dữ liệu, phần phim liên quan và gợi ý tải song song bên dưới, kèm nút Thử lại khi mất kết nối.
           - Ra mắt mục Phim Sắp Tới trên cả điện thoại và Android TV: xem lịch sắp chiếu, lọc theo loại phim, xem trailer, đặt nhắc thông báo và mở xem ngay khi phim lên sóng.

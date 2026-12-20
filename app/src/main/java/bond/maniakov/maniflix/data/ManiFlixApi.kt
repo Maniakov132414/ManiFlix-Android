@@ -72,7 +72,7 @@ object ManiFlixApi {
     private const val READ_TIMEOUT_SEC = 18L
     private const val WRITE_TIMEOUT_SEC = 18L
     private const val DISK_CACHE_BYTES = 64L * 1024L * 1024L
-    private const val USER_AGENT = "ManiFlix-Android/3.4.0"
+    private const val USER_AGENT = "ManiFlix-Android/3.5.0-beta.1"
 
     private const val CF_PING_URL = "https://speed.cloudflare.com/__down?bytes=0"
     private const val CF_DOWN_5MB_URL = "https://speed.cloudflare.com/__down?bytes=5000000"
@@ -393,6 +393,12 @@ object ManiFlixApi {
                 fromBootstrapEndpoint = false
             )
         }
+    }
+
+    suspend fun fetchRelated(slug: String): List<MovieItem> {
+        val context = URLEncoder.encode(slug, "UTF-8")
+        val obj = requestJsonObject("/api/recommendations?context=$context&limit=20")
+        return parseMovieList(obj.optJSONArray("items"))
     }
 
     suspend fun fetchMovies(page: Int = 1): List<MovieItem> {

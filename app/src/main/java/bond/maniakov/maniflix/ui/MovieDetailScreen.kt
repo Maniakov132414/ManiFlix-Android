@@ -173,17 +173,20 @@ fun MovieDetailScreen(
             }
             launch {
                 val firstCatSlug = loadedMovie.category.firstOrNull { it.slug.isNotBlank() }?.slug
-                val candidateList = runCatching {
-                    if (firstCatSlug != null) {
-                        ManiFlixApi.fetchCategory(firstCatSlug, 1)
-                    } else {
-                        ManiFlixApi.fetchMovies(1)
+                val candidateList = runCatching { ManiFlixApi.fetchRelated(slug) }
+                    .getOrNull().orEmpty().ifEmpty {
+                        firstCatSlug?.let { cat -> runCatching { ManiFlixApi.fetchCategory(cat, 1) }.getOrNull() }.orEmpty()
+                    }.ifEmpty {
+                        runCatching { ManiFlixApi.fetchMovies(1) }.getOrNull().orEmpty()
                     }
-                }.getOrNull().orEmpty().ifEmpty {
-                    runCatching { ManiFlixApi.fetchMovies(1) }.getOrNull().orEmpty()
-                }
                 relatedMovies = candidateList
                     .filter { it.slug != slug && !AppState.isBlocked(it.slug) }
+                    .distinctBy { it.slug }
+                    .distinctBy { item ->
+                        val title = item.originName.ifBlank { item.name }.trim().lowercase()
+                        if (title.isBlank() || item.year == 0 || item.type == "series") item.slug
+                        else "$title|"+item.year
+                    }
                     .take(12)
             }
         }
