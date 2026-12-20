@@ -21,5 +21,9 @@ capture Tabletop 10
 adb shell wm size 1350x1800
 capture Phone 8
 
-adb shell am start -S -W -n "$app/.MainActivity" --ez previewFold true --ez previewMusic true
+adb shell am force-stop "$app"
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$app" --ez previewFold true --ez previewMusic true
 capture Music 14
+
+adb logcat -d -s chromium:E | tail -n 12
+grep -q 'android.webkit.WebView' previews/Music.xml
