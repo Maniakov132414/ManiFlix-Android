@@ -6,6 +6,7 @@ on:
       - main
       - preview/film-recommendations
       - preview/surface-duo
+      - preview/track-visual
   workflow_dispatch:
 
 permissions:

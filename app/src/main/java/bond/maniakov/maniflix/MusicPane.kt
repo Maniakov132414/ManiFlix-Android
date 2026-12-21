@@ -3,6 +3,11 @@ package bond.maniakov.maniflix
 import android.annotation.SuppressLint
 import android.graphics.Color
 import android.webkit.WebResourceRequest
+import android.webkit.WebChromeClient
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.activity.compose.BackHandler
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.*
@@ -18,6 +23,8 @@ import bond.maniakov.maniflix.player.PlayerSessionHolder
 internal fun MusicPane(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val english = AppPreferences.uiLanguage == "en"
+    var leaveCinema by remember(context, english) { mutableStateOf<(() -> Unit)?>(null) }
+    BackHandler(enabled = leaveCinema != null) { leaveCinema?.invoke() }
     val web = remember(context, english) {
         WebView(context).apply {
             setBackgroundColor(Color.rgb(11, 11, 16))
@@ -27,6 +34,27 @@ internal fun MusicPane(modifier: Modifier = Modifier) {
                 allowFileAccess = false
                 allowContentAccess = false
                 mediaPlaybackRequiresUserGesture = false
+            }
+            val music = this
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                    val host = music.rootView as? FrameLayout
+                    if (host == null || leaveCinema != null) {
+                        callback.onCustomViewHidden()
+                        return
+                    }
+                    host.addView(view, FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                    view.requestFocus()
+                    leaveCinema = {
+                        leaveCinema = null
+                        host.removeView(view)
+                        callback.onCustomViewHidden()
+                        music.requestFocus()
+                    }
+                }
+
+                override fun onHideCustomView() { leaveCinema?.invoke() }
             }
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -42,6 +70,7 @@ internal fun MusicPane(modifier: Modifier = Modifier) {
     DisposableEffect(web) {
         PlayerSessionHolder.activeEngine?.let { if (it.isPlaying) it.togglePlayPause() }
         onDispose {
+            leaveCinema?.invoke()
             web.evaluateJavascript("window.mfSuspend?.()") { web.destroy() }
         }
     }
