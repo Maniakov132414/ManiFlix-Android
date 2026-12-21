@@ -4691,6 +4691,9 @@ function tailTransition(a,b,earliest){
   document.addEventListener('visibilitychange',()=>{if(document.hidden)saveSession()});
   window.mfSuspend=()=>{saveSession();clock.pause();ytPlayer?.pauseVideo?.()};
   window.mfBack=()=>{
+    if(inCinema()){cinema(false);return true}
+    if(!pop.hidden){closeQueue();return true}
+    if(!optionsBox.hidden){hideMenu();return true}
     if(!dialog.open)return false;
     minimize();return true;
   };

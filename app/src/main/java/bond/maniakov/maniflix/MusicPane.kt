@@ -20,11 +20,10 @@ import bond.maniakov.maniflix.player.PlayerSessionHolder
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun MusicPane(modifier: Modifier = Modifier) {
+internal fun MusicPane(modifier: Modifier = Modifier, onBackToTV: (() -> Unit)? = null) {
     val context = LocalContext.current
     val english = AppPreferences.uiLanguage == "en"
     var leaveCinema by remember(context, english) { mutableStateOf<(() -> Unit)?>(null) }
-    BackHandler(enabled = leaveCinema != null) { leaveCinema?.invoke() }
     val web = remember(context, english) {
         WebView(context).apply {
             setBackgroundColor(Color.rgb(11, 11, 16))
@@ -65,6 +64,15 @@ internal fun MusicPane(modifier: Modifier = Modifier) {
             loadDataWithBaseURL("https://phim.maniakov.bond/Music",
                 html.replace("<head>", "<head><script>window.mfEnglish=$english</script>"),
                 "text/html", "UTF-8", null)
+        }
+    }
+    val returnToTV by rememberUpdatedState(onBackToTV)
+    BackHandler(enabled = leaveCinema != null || returnToTV != null) {
+        val leave = leaveCinema
+        if (leave != null) leave() else {
+            web.evaluateJavascript("window.mfBack?.() === true") { handled ->
+                if (handled != "true" && web.isAttachedToWindow) returnToTV?.invoke()
+            }
         }
     }
     DisposableEffect(web) {

@@ -172,6 +172,7 @@ fun TvShellScreen(
     onClearDetails: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(TvTab.DISCOVER) }
+    var beforeMusic by rememberSaveable { mutableStateOf(TvTab.DISCOVER) }
     val bg = ManiFlixColors.background()
     val surface = ManiFlixColors.surface()
     val accent = ManiFlixColors.accent()
@@ -269,6 +270,7 @@ fun TvShellScreen(
                         textSecondary = textSecondary,
                         onClick = {
                             onClearDetails()
+                            if (tab == TvTab.MUSIC && selectedTab != TvTab.MUSIC) beforeMusic = selectedTab
                             selectedTab = tab
                         }
                     )
@@ -284,7 +286,7 @@ fun TvShellScreen(
             TvFocusableCard(
                 cornerRadius = 12.dp,
                 selected = false,
-                scaleOnFocus = 1.03f,
+                scaleOnFocus = 1f,
                 onClick = { AppState.showAuthSheet = true },
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -351,7 +353,15 @@ fun TvShellScreen(
                         onMovieClick = onMovieClick
                     )
                     TvTab.UPCOMING -> TvUpcomingPane(onMovieClick = onMovieClick)
-                    TvTab.MUSIC -> bond.maniakov.maniflix.MusicPane()
+                    TvTab.MUSIC -> Column(Modifier.fillMaxSize().padding(start = 14.dp)) {
+                        val returnToTV = { selectedTab = beforeMusic }
+                        TvActionPill(
+                            label = AppPreferences.tr("Quay lại", "Back"),
+                            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                            onClick = returnToTV
+                        )
+                        bond.maniakov.maniflix.MusicPane(Modifier.weight(1f), onBackToTV = returnToTV)
+                    }
                     TvTab.SEARCH -> TvSearchPane(onMovieClick = onMovieClick)
                     TvTab.LIBRARY -> TvLibraryPane(onMovieClick = onMovieClick)
                     TvTab.NETWORK -> DeviceMonitorScreen(
@@ -380,7 +390,6 @@ private fun TvRailButton(
     onClick: () -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(targetValue = if (isFocused) 1.03f else 1f, label = "tvRailScale")
     val fill = when {
         isFocused -> accent.copy(alpha = 0.26f)
         selected -> accent.copy(alpha = 0.16f)
@@ -395,10 +404,6 @@ private fun TvRailButton(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
             .clip(RoundedCornerShape(12.dp))
             .background(fill)
             .border(if (isFocused) 2.dp else 1.dp, borderCol, RoundedCornerShape(12.dp))
@@ -478,7 +483,6 @@ private fun TvActionPill(
     onClick: () -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(targetValue = if (isFocused) 1.05f else 1f, label = "tvPillScale")
     val accent = ManiFlixColors.accent()
     val onAccent = ManiFlixColors.onAccent()
     val surface = ManiFlixColors.surfaceElevated()
@@ -497,10 +501,6 @@ private fun TvActionPill(
 
     Row(
         modifier = Modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
             .clip(CircleShape)
             .background(bg)
             .border(if (isFocused) 2.5.dp else 1.dp, borderCol, CircleShape)
@@ -1471,14 +1471,9 @@ private fun TvKeyboardKey(
     onClick: () -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(targetValue = if (isFocused) 1.08f else 1f, label = "tvKeyScale")
     val onAccent = ManiFlixColors.onAccent()
     Box(
         modifier = Modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
             .clip(RoundedCornerShape(8.dp))
             .background(if (isFocused) accent else ManiFlixColors.surfaceElevated())
             .border(
