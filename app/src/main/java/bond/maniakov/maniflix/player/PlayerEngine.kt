@@ -24,6 +24,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.session.MediaSession
@@ -229,7 +232,45 @@ class PlayerEngine(
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
 
-    val exoPlayer: ExoPlayer = ExoPlayer.Builder(appContext)
+    var subtitleDelayMs by mutableIntStateOf(0)
+        private set
+    @Volatile private var textDelayUs = 0L
+    private var delayJob: Job? = null
+
+    // Shift only the subtitle clock. Playback speed, audio and video keep their timeline.
+    private val renderers = object : DefaultRenderersFactory(appContext) {
+        override fun buildTextRenderers(
+            context: Context, output: TextOutput, outputLooper: Looper,
+            extensionRendererMode: Int, out: ArrayList<Renderer>
+        ) {
+            val first = out.size
+            super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, out)
+            for (i in first until out.size) {
+                val text = out[i]
+                out[i] = object : Renderer by text {
+                    override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
+                        text.render(positionUs - textDelayUs, elapsedRealtimeUs)
+                    }
+                }
+            }
+        }
+    }
+
+    fun changeSubtitleDelay(ms: Int) {
+        subtitleDelayMs = ms.coerceIn(-10000, 10000)
+        textDelayUs = subtitleDelayMs * 1000L
+        delayJob?.cancel()
+        // Refresh discarded cues after repeated remote presses, without jumping to a keyframe.
+        delayJob = scope.launch {
+            delay(360)
+            if (!exoPlayer.isCurrentMediaItemSeekable || selectedSubtitleId == "off") return@launch
+            exoPlayer.setSeekParameters(SeekParameters.EXACT)
+            exoPlayer.seekTo(exoPlayer.currentPosition)
+            exoPlayer.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+        }
+    }
+
+    val exoPlayer: ExoPlayer = ExoPlayer.Builder(appContext, renderers)
         .setLooper(Looper.getMainLooper())
         .setLoadControl(fastLoadControl)
         .setSeekParameters(SeekParameters.CLOSEST_SYNC)
@@ -417,6 +458,9 @@ class PlayerEngine(
         userSeekedInsideAdIds.clear()
         lastPlayPosSec = 0.0
         didFailoverThisEpisode = false
+        delayJob?.cancel()
+        subtitleDelayMs = 0
+        textDelayUs = 0L
         availableSubtitles = emptyList()
         selectedSubtitleId = "off"
         hasEngSub = false

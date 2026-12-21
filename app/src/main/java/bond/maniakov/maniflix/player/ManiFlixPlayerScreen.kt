@@ -1554,6 +1554,26 @@ fun ManiFlixPlayerScreen(
 
                 HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
 
+                if (engine.availableSubtitles.isNotEmpty()) {
+                    val shift = engine.subtitleDelayMs
+                    Text(
+                        text = "Độ trễ phụ đề   " + java.lang.String.format(java.util.Locale.US, "%+.1f s", shift / 1000.0),
+                        fontSize = 14.sp, color = Color.White
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("−0.5 s" to (shift - 500), "Đặt lại" to 0, "+0.5 s" to (shift + 500)).forEach { (title, ms) ->
+                            AspectFocusablePill(
+                                label = title, selected = false, accentColor = accentColor,
+                                onAccentColor = onAccentColor, onClick = { engine.changeSubtitleDelay(ms) }
+                            )
+                        }
+                    }
+                    Slider(
+                        value = shift.toFloat(), valueRange = -10000f..10000f, steps = 199,
+                        onValueChange = { engine.changeSubtitleDelay((it / 100).roundToInt() * 100) }
+                    )
+                }
+
                 // Size +/- & Slider (60..200%)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
