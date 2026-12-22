@@ -20,7 +20,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -260,6 +263,17 @@ private fun RootScaffold(
     val detailStack = remember { mutableStateListOf<DetailNavEntry>() }
 
     val rootContext = LocalContext.current
+    val isTvMode = usesTvLayout(rootContext, LocalConfiguration.current)
+    val selectLanguage: (String) -> Unit = { lang ->
+        AppPreferences.uiLanguage = lang
+        AppPreferences.defaultSubtitleLang = lang
+        AppPreferences.hasCompletedLanguageSetup = true
+    }
+    // Don't mount the TV shell, update dialogs or deep-link player behind setup.
+    if (isTvMode && !AppPreferences.hasCompletedLanguageSetup) {
+        LanguageOnboardingOverlay(onSelectLanguage = selectLanguage, tv = true)
+        return
+    }
 
     LaunchedEffect(Unit) {
         AppState.bootstrapSession()
@@ -307,7 +321,6 @@ private fun RootScaffold(
     val accent = ManiFlixColors.accent()
     val textPrimary = ManiFlixColors.textPrimary()
     val textSecondary = ManiFlixColors.textSecondary()
-    val isTvMode = usesTvLayout(rootContext, LocalConfiguration.current)
 
     BoxWithConstraints(
         modifier = Modifier
@@ -769,21 +782,21 @@ private fun RootScaffold(
         }
 
         if (!AppPreferences.hasCompletedLanguageSetup) {
-            Box(primary.fillMaxSize()) { LanguageOnboardingOverlay(
-                onSelectLanguage = { lang ->
-                    AppPreferences.uiLanguage = lang
-                    AppPreferences.defaultSubtitleLang = lang
-                    AppPreferences.hasCompletedLanguageSetup = true
-                }
-            ) }
+            Box(primary.fillMaxSize()) { LanguageOnboardingOverlay(selectLanguage) }
         }
     }
 }
 
 @Composable
 private fun LanguageOnboardingOverlay(
-    onSelectLanguage: (String) -> Unit
+    onSelectLanguage: (String) -> Unit,
+    tv: Boolean = false
 ) {
+    val vietnamese = remember { FocusRequester() }
+    val english = remember { FocusRequester() }
+    LaunchedEffect(tv) {
+        if (tv) vietnamese.requestFocus()
+    }
     val surface = ManiFlixColors.surface()
     val border = ManiFlixColors.cardBorder()
     val accent = ManiFlixColors.accent()
@@ -827,13 +840,25 @@ private fun LanguageOnboardingOverlay(
                     Triple("vi", "Tiếng Việt", "Giao diện Tiếng Việt + Phụ đề Tiếng Việt mặc định"),
                     Triple("en", "English", "English UI + English Subtitles by default")
                 ).forEach { (code, title, subtitle) ->
+                    val first = code == "vi"
+                    var focused by remember { mutableStateOf(false) }
+                    val shape = RoundedCornerShape(14.dp)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(ManiFlixColors.surfaceElevated())
-                            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
-                            .focusable()
+                            .clip(shape)
+                            .background(if (focused) accent.copy(alpha = 0.2f) else ManiFlixColors.surfaceElevated())
+                            .border(if (focused) 3.dp else 1.dp, if (focused) accent else accent.copy(alpha = 0.45f), shape)
+                            .focusRequester(if (first) vietnamese else english)
+                            .focusProperties {
+                                if (tv) {
+                                    left = if (first) FocusRequester.Cancel else vietnamese
+                                    up = left
+                                    right = if (first) english else FocusRequester.Cancel
+                                    down = right
+                                }
+                            }
+                            .onFocusChanged { focused = it.isFocused }
                             .clickable { onSelectLanguage(code) }
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(3.dp)

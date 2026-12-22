@@ -239,6 +239,10 @@ class PlayerEngine(
 
     // Shift only the subtitle clock. Playback speed, audio and video keep their timeline.
     private val renderers = object : DefaultRenderersFactory(appContext) {
+        init {
+            if (bond.maniakov.maniflix.usesTvLayout(appContext)) setEnableDecoderFallback(true)
+        }
+
         override fun buildTextRenderers(
             context: Context, output: TextOutput, outputLooper: Looper,
             extensionRendererMode: Int, out: ArrayList<Renderer>
@@ -371,7 +375,12 @@ class PlayerEngine(
 
         override fun onPlayerError(error: PlaybackException) {
             val ep = currentEpisode
-            val desc = error.localizedMessage ?: error.message ?: "Không tải được luồng phát"
+            val desc = if (bond.maniakov.maniflix.usesTvLayout(appContext)) {
+                val http = generateSequence<Throwable>(error) { it.cause }
+                    .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
+                    .firstOrNull()
+                listOfNotNull(error.errorCodeName.removePrefix("ERROR_CODE_"), http?.let { "HTTP ${it.responseCode}" }).joinToString(" · ")
+            } else error.localizedMessage ?: error.message ?: "Không tải được luồng phát"
             if (ep != null) {
                 tryFailoverStream(ep, desc)
             } else {
@@ -561,8 +570,8 @@ class PlayerEngine(
         watchdogJob?.cancel()
         watchdogJob = scope.launch {
             delay(18_000L)
-            if (!isShutDown && isBuffering && currentTime < 0.5) {
-                tryFailoverStream(ep, "Đang đổi sang nguồn dự phòng...")
+            if (!isShutDown && isBuffering && !isFailed) {
+                tryFailoverStream(ep, "Không tải được video sau 18 giây.")
             }
         }
     }
@@ -606,9 +615,11 @@ class PlayerEngine(
             return
         }
 
+        watchdogJob?.cancel()
         isFailed = true
         isBuffering = false
         errorMessage = reason
+        exoPlayer.stop()
     }
 
     private fun startTicker() {

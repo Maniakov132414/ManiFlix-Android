@@ -219,6 +219,7 @@ fun ManiFlixPlayerScreen(
     val canRotateWindow = !isTvMode && activity != null && !OrientationHelper.followsWindow(activity)
     val rootFocusRequester = remember { FocusRequester() }
     val playPauseFocusRequester = remember { FocusRequester() }
+    val retryFocusRequester = remember { FocusRequester() }
 
     val supportsPiP = remember(context, isTvMode) {
         !isTvMode &&
@@ -309,9 +310,11 @@ fun ManiFlixPlayerScreen(
         }
     }
 
-    LaunchedEffect(isInPiP, showControls, showEpisodeDrawer, showAudioDrawer, showSubtitleDrawer, showAspectSheet) {
+    LaunchedEffect(isInPiP, showControls, showEpisodeDrawer, showAudioDrawer, showSubtitleDrawer, showAspectSheet, engine.isFailed, engine.isFailed && seekPulseText != null) {
         if (!isInPiP && !showEpisodeDrawer && !showAudioDrawer && !showSubtitleDrawer && !showAspectSheet) {
-            if (showControls && isTvMode && !isLocked) {
+            if (isTvMode && engine.isFailed && seekPulseText == null) {
+                retryFocusRequester.requestFocus()
+            } else if (showControls && isTvMode && !isLocked) {
                 runCatching { playPauseFocusRequester.requestFocus() }
             } else {
                 runCatching { rootFocusRequester.requestFocus() }
@@ -331,6 +334,10 @@ fun ManiFlixPlayerScreen(
                     return@onPreviewKeyEvent false
                 }
                 val code = keyEvent.nativeKeyEvent.keyCode
+                // Let the focused button receive both halves of the remote click.
+                if (isTvMode && engine.isFailed &&
+                    (code == AndroidKeyEvent.KEYCODE_DPAD_CENTER || code == AndroidKeyEvent.KEYCODE_ENTER || code == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER)
+                ) return@onPreviewKeyEvent false
                 when (code) {
                     AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
                         engine.togglePlayPause()
@@ -724,6 +731,7 @@ fun ManiFlixPlayerScreen(
                                 )
                             }
                             Button(
+                                modifier = Modifier.focusRequester(retryFocusRequester),
                                 onClick = { engine.loadCurrentEpisode() },
                                 colors = ButtonDefaults.buttonColors(containerColor = accentColor),
                                 shape = CircleShape
