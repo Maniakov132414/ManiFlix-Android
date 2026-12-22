@@ -851,11 +851,12 @@ private fun LanguageOnboardingOverlay(
                             .border(if (focused) 3.dp else 1.dp, if (focused) accent else accent.copy(alpha = 0.45f), shape)
                             .focusRequester(if (first) vietnamese else english)
                             .focusProperties {
-                                if (tv) {
-                                    left = if (first) FocusRequester.Cancel else vietnamese
-                                    up = left
-                                    right = if (first) english else FocusRequester.Cancel
-                                    down = right
+                                if (tv && first) {
+                                    right = english
+                                    down = english
+                                } else if (tv) {
+                                    left = vietnamese
+                                    up = vietnamese
                                 }
                             }
                             .onFocusChanged { focused = it.isFocused }
