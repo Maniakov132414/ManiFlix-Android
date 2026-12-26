@@ -22,9 +22,10 @@ import bond.maniakov.maniflix.player.PlayerSessionHolder
 @Composable
 internal fun MusicPane(modifier: Modifier = Modifier, onBackToTV: (() -> Unit)? = null) {
     val context = LocalContext.current
+    val tv = onBackToTV != null
     val english = AppPreferences.uiLanguage == "en"
     var leaveCinema by remember(context, english) { mutableStateOf<(() -> Unit)?>(null) }
-    val web = remember(context, english) {
+    val web = remember(context, english, tv) {
         WebView(context).apply {
             setBackgroundColor(Color.rgb(11, 11, 16))
             settings.apply {
@@ -55,14 +56,32 @@ internal fun MusicPane(modifier: Modifier = Modifier, onBackToTV: (() -> Unit)? 
 
                 override fun onHideCustomView() { leaveCinema?.invoke() }
             }
+            if (tv) {
+                isFocusable = true
+                isFocusableInTouchMode = true
+                setOnKeyListener { _, code, event ->
+                    if (code !in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_RIGHT) {
+                        false
+                    } else {
+                        if (event.action == android.view.KeyEvent.ACTION_DOWN) {
+                            evaluateJavascript("window.mfDpad?.($code)", null)
+                        }
+                        true
+                    }
+                }
+            }
             webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    if (tv) view.requestFocus()
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     return request.isForMainFrame || request.url.scheme != "https"
                 }
             }
             val html = context.assets.open("Music.html").bufferedReader().use { it.readText() }
             loadDataWithBaseURL("https://phim.maniakov.bond/Music",
-                html.replace("<head>", "<head><script>window.mfEnglish=$english</script>"),
+                html.replace("<head>", "<head><script>window.mfTV=$tv;window.mfEnglish=$english</script>"),
                 "text/html", "UTF-8", null)
         }
     }

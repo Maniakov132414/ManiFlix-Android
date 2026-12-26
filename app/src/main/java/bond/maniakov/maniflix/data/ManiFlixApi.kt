@@ -72,7 +72,7 @@ object ManiFlixApi {
     private const val READ_TIMEOUT_SEC = 18L
     private const val WRITE_TIMEOUT_SEC = 18L
     private const val DISK_CACHE_BYTES = 64L * 1024L * 1024L
-    private const val USER_AGENT = "ManiFlix-Android/3.6.4"
+    private const val USER_AGENT = "ManiFlix-Android/3.6.5"
 
     private const val CF_PING_URL = "https://speed.cloudflare.com/__down?bytes=0"
     private const val CF_DOWN_5MB_URL = "https://speed.cloudflare.com/__down?bytes=5000000"
@@ -755,7 +755,9 @@ object ManiFlixApi {
 
     suspend fun fetchAndroidVersion(): AndroidVersionConfig {
         val obj = requestJsonObject("/api/android/version")
-        val variantsArr = obj.optJSONArray("variants")
+        // Update the installed package even if a mobile build is running on a TV.
+        val tv = bond.maniakov.maniflix.BuildConfig.IS_TV_BUILD
+        val variantsArr = if (tv) null else obj.optJSONArray("variants")
         val variants = ArrayList<AppVariantInfo>()
         if (variantsArr != null) {
             for (i in 0 until variantsArr.length()) {
@@ -778,7 +780,13 @@ object ManiFlixApi {
             forceUpdate = obj.optBoolean("forceUpdate", false),
             title = obj.optString("title", ""),
             releaseNotes = obj.optString("releaseNotes", ""),
-            downloadUrl = obj.optString("downloadUrl", ""),
+            downloadUrl = if (tv) {
+                obj.optString("androidTvDownloadUrl", "").takeIf {
+                    it.substringBefore('?').endsWith("/ManiFlix-AndroidTV.apk") &&
+                        it.startsWith("https://github.com/Maniakov132414/ManiFlix-Android/releases/") &&
+                        obj.optString("androidTvAppId", bond.maniakov.maniflix.BuildConfig.APPLICATION_ID) == bond.maniakov.maniflix.BuildConfig.APPLICATION_ID
+                } ?: UpdateManager.TV_APK
+            } else obj.optString("downloadUrl", ""),
             releasePageUrl = obj.optString("releasePageUrl", ""),
             variants = variants
         )

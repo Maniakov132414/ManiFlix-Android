@@ -69,6 +69,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.compositionLocalOf
@@ -114,6 +115,11 @@ import bond.maniakov.maniflix.ui.theme.ManiFlixColors
 import bond.maniakov.maniflix.ui.theme.ManiFlixTheme
 
 class MainActivity : ComponentActivity() {
+    // Some TV boxes deliver keys to the activity before Compose has window focus.
+    var setupKey: ((android.view.KeyEvent) -> Boolean)? = null
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
+        setupKey?.invoke(event) == true || super.dispatchKeyEvent(event)
+
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -794,8 +800,35 @@ private fun LanguageOnboardingOverlay(
 ) {
     val vietnamese = remember { FocusRequester() }
     val english = remember { FocusRequester() }
-    LaunchedEffect(tv) {
-        if (tv) vietnamese.requestFocus()
+    val activity = LocalContext.current as? MainActivity
+    var selected by rememberSaveable { mutableStateOf("vi") }
+    val commit by rememberUpdatedState(onSelectLanguage)
+    if (tv) {
+        DisposableEffect(activity) {
+            activity?.setupKey = { event ->
+                val direction = when (event.keyCode) {
+                    19, 21 -> "vi" // up / left
+                    20, 22 -> "en" // down / right
+                    else -> null
+                }
+                when {
+                    direction != null -> {
+                        if (event.action == android.view.KeyEvent.ACTION_DOWN) selected = direction
+                        true
+                    }
+                    event.keyCode in listOf(23, 66, 96, 160) -> {
+                        if (event.action == android.view.KeyEvent.ACTION_UP && !event.isCanceled) commit(selected)
+                        true
+                    }
+                    else -> false
+                }
+            }
+            onDispose { activity?.setupKey = null }
+        }
+        LaunchedEffect(selected) {
+            androidx.compose.runtime.withFrameNanos { }
+            (if (selected == "vi") vietnamese else english).requestFocus()
+        }
     }
     val surface = ManiFlixColors.surface()
     val border = ManiFlixColors.cardBorder()
@@ -841,7 +874,7 @@ private fun LanguageOnboardingOverlay(
                     Triple("en", "English", "English UI + English Subtitles by default")
                 ).forEach { (code, title, subtitle) ->
                     val first = code == "vi"
-                    var focused by remember { mutableStateOf(false) }
+                    val focused = tv && selected == code
                     val shape = RoundedCornerShape(14.dp)
                     Column(
                         modifier = Modifier
@@ -859,7 +892,6 @@ private fun LanguageOnboardingOverlay(
                                     up = vietnamese
                                 }
                             }
-                            .onFocusChanged { focused = it.isFocused }
                             .clickable { onSelectLanguage(code) }
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(3.dp)

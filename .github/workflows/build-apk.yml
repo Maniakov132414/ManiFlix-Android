@@ -183,33 +183,33 @@ jobs:
           name: maniflix-apk
           path: dist/*.apk
 
-      - name: Check whether 3.6.4 is already published
+      - name: Check whether 3.6.5 is already published
         if: github.ref_name == 'main'
         id: published
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          tag=$(gh release list -R "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[] | select(.tagName == "v3.6.4") | .tagName')
+          tag=$(gh release list -R "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[] | select(.tagName == "v3.6.5") | .tagName')
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-      - name: Publish GitHub Release v3.6.4
+      - name: Publish GitHub Release v3.6.5
         if: github.ref_name == 'main' && steps.published.outputs.tag == ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          grep -q 'versionName = "3.6.4"' app/build.gradle.kts || exit 0
-          NOTES="ManiFlix 3.6.4 (Build 370)
-          Android TV mở thẳng lựa chọn ngôn ngữ. Dùng phím hướng và OK để chọn. Thêm bộ giải mã dự phòng khi khởi tạo và đưa con trỏ vào Thử lại nếu video lỗi. Dùng ManiFlix-AndroidTV.apk cho TV và ManiFlix.apk cho điện thoại, máy tính bảng hoặc DeX."
+          grep -q 'versionName = "3.6.5"' app/build.gradle.kts || exit 0
+          NOTES="ManiFlix 3.6.5 (Build 371)
+          TV nhận phím chọn ngôn ngữ ngay khi mở. Dùng phím hướng và OK để chọn nhạc. Từ bản này, cập nhật trong ManiFlix TV sẽ tải đúng gói TV. Nếu đang dùng bản cũ, hãy cài ManiFlix-AndroidTV.apk đè lên bản TV hiện có. ManiFlix.apk dành cho điện thoại và máy tính bảng."
           for attempt in 1 2 3 4 5; do
-            if gh release view v3.6.4 >/dev/null 2>&1; then
-              if gh release upload v3.6.4 dist/*.apk --clobber && \
-                 gh release edit v3.6.4 --title "ManiFlix Android v3.6.4" --notes "$NOTES" --latest; then
+            if gh release view v3.6.5 >/dev/null 2>&1; then
+              if gh release upload v3.6.5 dist/*.apk --clobber && \
+                 gh release edit v3.6.5 --title "ManiFlix Android v3.6.5" --notes "$NOTES" --latest; then
                 exit 0
               fi
             else
-              if gh release create v3.6.4 dist/*.apk --title "ManiFlix Android v3.6.4" --notes "$NOTES" --latest; then
+              if gh release create v3.6.5 dist/*.apk --title "ManiFlix Android v3.6.5" --notes "$NOTES" --latest; then
                 exit 0
               fi
             fi

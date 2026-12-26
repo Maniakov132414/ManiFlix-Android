@@ -9,12 +9,13 @@ import androidx.compose.runtime.setValue
 import bond.maniakov.maniflix.model.AndroidVersionConfig
 
 object UpdateManager {
-    const val currentVersion = "3.6.4"
-    const val currentBuild = "370"
+    const val currentVersion = "3.6.5"
+    const val currentBuild = "371"
     const val displayVersion = "$currentVersion ($currentBuild)"
 
     private const val PREFS_NAME = "maniflix_update"
     private const val KEY_SNOOZE_UNTIL = "update.softSnoozeUntil"
+    const val TV_APK = "https://github.com/Maniakov132414/ManiFlix-Android/releases/latest/download/ManiFlix-AndroidTV.apk"
     private const val DEFAULT_ARM64_URL =
         "https://github.com/Maniakov132414/ManiFlix-Android/releases/latest/download/ManiFlix.apk"
 
@@ -77,6 +78,9 @@ object UpdateManager {
     }
 
     fun recommendedDownloadUrl(): String {
+        if (bond.maniakov.maniflix.BuildConfig.IS_TV_BUILD) {
+            return config?.downloadUrl?.takeIf { it.substringBefore('?').endsWith("/ManiFlix-AndroidTV.apk") } ?: TV_APK
+        }
         val variants = config?.variants.orEmpty()
         if (variants.isNotEmpty()) {
             val supportedAbis = Build.SUPPORTED_ABIS?.toList().orEmpty()
