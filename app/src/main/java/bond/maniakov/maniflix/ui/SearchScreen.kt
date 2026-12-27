@@ -55,6 +55,7 @@ import bond.maniakov.maniflix.ui.theme.ManiFlixColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun SearchScreen(
     bottomContentPadding: Dp = 16.dp,
@@ -123,12 +124,13 @@ fun SearchScreen(
         contentPadding = PaddingValues(bottom = bottomContentPadding),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item(key = "search_header") {
+        stickyHeader(key = "search_header") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(bgColor)
                     .statusBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(

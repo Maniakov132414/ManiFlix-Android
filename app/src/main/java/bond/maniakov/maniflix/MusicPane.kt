@@ -20,7 +20,7 @@ import bond.maniakov.maniflix.player.PlayerSessionHolder
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun MusicPane(modifier: Modifier = Modifier, onBackToTV: (() -> Unit)? = null) {
+internal fun MusicPane(modifier: Modifier = Modifier, searchRequest: Int = 0, onBackToTV: (() -> Unit)? = null) {
     val context = LocalContext.current
     val tv = onBackToTV != null
     val english = AppPreferences.uiLanguage == "en"
@@ -92,6 +92,14 @@ internal fun MusicPane(modifier: Modifier = Modifier, onBackToTV: (() -> Unit)? 
             web.evaluateJavascript("window.mfBack?.() === true") { handled ->
                 if (handled != "true" && web.isAttachedToWindow) returnToTV?.invoke()
             }
+        }
+    }
+    var handledSearch by remember(web) { mutableStateOf(searchRequest) }
+    LaunchedEffect(searchRequest) {
+        if (searchRequest != handledSearch) {
+            handledSearch = searchRequest
+            web.requestFocus()
+            web.evaluateJavascript("document.getElementById('mfMusicRoot')?.focusMusicSearch?.()", null)
         }
     }
     DisposableEffect(web) {

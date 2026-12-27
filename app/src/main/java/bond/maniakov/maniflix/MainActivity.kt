@@ -263,6 +263,7 @@ private fun RootScaffold(
     onEnterPiP: () -> Unit,
     onClosePlayer: () -> Unit
 ) {
+    var musicSearchRequest by remember { mutableStateOf(0) }
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.DISCOVER) }
     var showUpcomingScreen by rememberSaveable { mutableStateOf(false) }
     var cachedUpcomingFeed by remember { mutableStateOf<UpcomingFeedResult?>(null) }
@@ -389,7 +390,7 @@ private fun RootScaffold(
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(if (selected) accent.copy(alpha = 0.16f) else Color.Transparent)
                                 .clickable {
-                                    selectedTab = tab
+                                    if (tab == MainTab.SEARCH && selectedTab == MainTab.MUSIC) musicSearchRequest++ else selectedTab = tab
                                     showUpcomingScreen = false
                                     detailStack.clear()
                                 }
@@ -476,7 +477,7 @@ private fun RootScaffold(
                                                 .clip(RoundedCornerShape(22.dp))
                                                 .background(if (selected) accent.copy(alpha = 0.16f) else Color.Transparent)
                                                 .clickable {
-                                                    selectedTab = tab
+                                                    if (tab == MainTab.SEARCH && selectedTab == MainTab.MUSIC) musicSearchRequest++ else selectedTab = tab
                                                     showUpcomingScreen = false
                                                     detailStack.clear()
                                                 }
@@ -550,7 +551,7 @@ private fun RootScaffold(
                             }
                         }
 
-                        MainTab.MUSIC -> MusicPane(Modifier.padding(bottom = bottomPadding))
+                        MainTab.MUSIC -> MusicPane(Modifier.padding(bottom = bottomPadding), searchRequest = musicSearchRequest)
                         MainTab.SEARCH -> SearchScreen(
                             bottomContentPadding = bottomPadding,
                             onMovieClick = { slug, seed ->
