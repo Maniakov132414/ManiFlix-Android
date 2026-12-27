@@ -829,18 +829,21 @@ class PlayerEngine(
     }
 
     fun updateCustomZoom(value: Float) {
+        if (aspectMode != PlayerAspectMode.FREE_CUSTOM) updateAspectMode(PlayerAspectMode.FREE_CUSTOM)
         val clamped = value.coerceIn(0.5f, 2.0f)
         customZoom = clamped
         AppPreferences.playerCustomZoom = clamped
     }
 
     fun updateCustomScaleX(value: Float) {
+        if (aspectMode != PlayerAspectMode.FREE_CUSTOM) updateAspectMode(PlayerAspectMode.FREE_CUSTOM)
         val clamped = value.coerceIn(0.5f, 2.0f)
         customScaleX = clamped
         AppPreferences.playerCustomScaleX = clamped
     }
 
     fun updateCustomScaleY(value: Float) {
+        if (aspectMode != PlayerAspectMode.FREE_CUSTOM) updateAspectMode(PlayerAspectMode.FREE_CUSTOM)
         val clamped = value.coerceIn(0.5f, 2.0f)
         customScaleY = clamped
         AppPreferences.playerCustomScaleY = clamped

@@ -521,8 +521,8 @@ fun ManiFlixPlayerScreen(
             } else {
                 Modifier.fillMaxSize()
             }
-            val finalScaleX = (if (engine.flipHorizontal) -1f else 1f) * (engine.customZoom * engine.customScaleX)
-            val finalScaleY = (if (engine.flipVertical) -1f else 1f) * (engine.customZoom * engine.customScaleY)
+            val finalScaleX = (if (engine.flipHorizontal) -1f else 1f) * (if (engine.aspectMode == PlayerAspectMode.FREE_CUSTOM) engine.customZoom * engine.customScaleX else 1f)
+            val finalScaleY = (if (engine.flipVertical) -1f else 1f) * (if (engine.aspectMode == PlayerAspectMode.FREE_CUSTOM) engine.customZoom * engine.customScaleY else 1f)
             val videoModifier = baseVideoModifier.graphicsLayer {
                 scaleX = finalScaleX
                 scaleY = finalScaleY
@@ -578,7 +578,7 @@ fun ManiFlixPlayerScreen(
                             do {
                                 val event = awaitPointerEvent()
                                 val pressedCount = event.changes.count { it.pressed }
-                                if (!isLocked && pressedCount >= 2) {
+                                if (!isLocked && engine.aspectMode == PlayerAspectMode.FREE_CUSTOM && pressedCount >= 2) {
                                     val zoomChange = event.calculateZoom()
                                     if (zoomChange != 1f && zoomChange.isFinite()) {
                                         didPinch = true
