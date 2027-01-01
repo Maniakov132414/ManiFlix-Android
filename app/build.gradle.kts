@@ -52,8 +52,8 @@ android {
         applicationId = "bond.maniakov.maniflix"
         minSdk = 24
         targetSdk = 35
-        versionCode = 375
-        versionName = "3.6.9"
+        versionCode = 379
+        versionName = "3.6.13"
 
         vectorDrawables {
             useSupportLibrary = true

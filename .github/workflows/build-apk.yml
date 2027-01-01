@@ -183,33 +183,33 @@ jobs:
           name: maniflix-apk
           path: dist/*.apk
 
-      - name: Check whether 3.6.9 is already published
+      - name: Check whether 3.6.13 is already published
         if: github.ref_name == 'main'
         id: published
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          tag=$(gh release list -R "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[] | select(.tagName == "v3.6.9") | .tagName')
+          tag=$(gh release list -R "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[] | select(.tagName == "v3.6.13") | .tagName')
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-      - name: Publish GitHub Release v3.6.9
+      - name: Publish GitHub Release v3.6.13
         if: github.ref_name == 'main' && steps.published.outputs.tag == ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          grep -q 'versionName = "3.6.9"' app/build.gradle.kts || exit 0
-          NOTES="ManiFlix 3.6.9 (Build 375)
+          grep -q 'versionName = "3.6.13"' app/build.gradle.kts || exit 0
+          NOTES="ManiFlix 3.6.13 (Build 379)
           Chạm hoặc kéo thanh tua mới để xem trước thời gian, thả tay để tua. Căn đều nút chế độ điện ảnh và thu nhỏ. Dùng ManiFlix-AndroidTV.apk cho TV và ManiFlix.apk cho điện thoại, máy tính bảng."
           for attempt in 1 2 3 4 5; do
-            if gh release view v3.6.9 >/dev/null 2>&1; then
-              if gh release upload v3.6.9 dist/*.apk --clobber && \
-                 gh release edit v3.6.9 --title "ManiFlix Android v3.6.9" --notes "$NOTES" --latest; then
+            if gh release view v3.6.13 >/dev/null 2>&1; then
+              if gh release upload v3.6.13 dist/*.apk --clobber && \
+                 gh release edit v3.6.13 --title "ManiFlix Android v3.6.13" --notes "$NOTES" --latest; then
                 exit 0
               fi
             else
-              if gh release create v3.6.9 dist/*.apk --title "ManiFlix Android v3.6.9" --notes "$NOTES" --latest; then
+              if gh release create v3.6.13 dist/*.apk --title "ManiFlix Android v3.6.13" --notes "$NOTES" --latest; then
                 exit 0
               fi
             fi
